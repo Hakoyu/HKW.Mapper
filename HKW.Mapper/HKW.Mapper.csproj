@@ -46,14 +46,6 @@
       Include="..\HKW.Mapper.Generators\HKW.Mapper.Generators.csproj"
       ReferenceOutputAssembly="false"
     />
-    <!-- 仅用于将 HKW.SourceGeneratorUtils.dll 打包进 analyzers/dotnet/cs, 不作为运行时程序集引用 -->
-    <PackageReference
-      Include="HKW.SourceGeneratorUtils"
-      Version="0.2.3"
-      PrivateAssets="all"
-      ExcludeAssets="all"
-      GeneratePathProperty="true"
-    />
   </ItemGroup>
 
   <Target Name="IncludeGeneratorAnalyzers">
@@ -67,14 +59,10 @@
     />
 
     <ItemGroup>
-      <!-- 必须将源生成器及辅助库 dll 导入 NuGet 分析器目录, 否则 NuGet 无法使用源生成 -->
+      <!-- 必须将源生成器 dll 导入 NuGet 分析器目录, 否则 NuGet 无法使用源生成 -->
       <TfmSpecificPackageFile
         Include="$(GeneratorAssemblyPath)"
         PackagePath="analyzers/dotnet/cs/HKW.Mapper.Generators.dll"
-      />
-      <TfmSpecificPackageFile
-        Include="$(PkgHKW_SourceGeneratorUtils)\lib\netstandard2.0\HKW.SourceGeneratorUtils.dll"
-        PackagePath="analyzers/dotnet/cs/HKW.SourceGeneratorUtils.dll"
       />
     </ItemGroup>
   </Target>

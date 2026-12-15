@@ -45,30 +45,30 @@ internal class ClassSourceWriter
         }
         // 获取可访问性
         var declarationSyntax = _classInfo.OutputContainerSyntax ?? _classInfo.ClassSyntax!;
-        var accessibility = declarationSyntax.Modifiers.GetAccessibility();
+        var accessibility = declarationSyntax.Modifiers.GetAccessibility().ToCode();
         var className = _classInfo.UsesExternalContainer
             ? _classInfo.OutputContainerSymbol!.Name
             : $"{_classInfo.ClassSymbol.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat).Replace('.', '_')}MapExtensions";
         _writer.WriteLine(
-            $"{accessibility} static {(_classInfo.UsesExternalContainer ? "partial " : string.Empty)}class {className}"
+            $"{(string.IsNullOrEmpty(accessibility) ? string.Empty : accessibility + " ")}static {(_classInfo.UsesExternalContainer ? "partial " : string.Empty)}class {className}"
         );
         _writer.WriteLine("{");
         _writer.Indent++;
 
         foreach (var converter in _classInfo.MapConverters)
-            _writer.WriteInfo(converter);
+            _writer.WriteInfo(converter, Generator.GeneratorContext);
         foreach (var config in _classInfo.MapConfigs)
-            _writer.WriteInfo(config);
+            _writer.WriteInfo(config, Generator.GeneratorContext);
         foreach (var mapTarget in _classInfo.MapTargets)
         {
             if (mapTarget.Direction.HasFlag(MapDirections.To))
             {
-                _writer.WriteInfo(mapTarget.MapToMethod);
+                _writer.WriteInfo(mapTarget.MapToMethod, Generator.GeneratorContext);
                 foreach (var method in mapTarget.MapToCreationMethods)
-                    _writer.WriteInfo(method);
+                    _writer.WriteInfo(method, Generator.GeneratorContext);
             }
             if (mapTarget.Direction.HasFlag(MapDirections.From))
-                _writer.WriteInfo(mapTarget.MapFromMethod);
+                _writer.WriteInfo(mapTarget.MapFromMethod, Generator.GeneratorContext);
         }
 
         _writer.Indent--;

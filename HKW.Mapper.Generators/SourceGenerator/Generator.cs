@@ -9,9 +9,11 @@ namespace HKW.Mapper.SourceGenerator;
 [Generator]
 internal partial class Generator : IIncrementalGenerator
 {
+    public static GeneratorContext GeneratorContext { get; } =
+        GeneratorContext.ForType<Generator>();
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        GeneratorHelper.Initialize();
         var mapTargetCandidates = GetCandidates(context, TypeFullNames.MapTargetAttributeFullName);
         var mapSourceCandidates = GetCandidates(context, TypeFullNames.MapSourceAttributeFullName);
         var mapSourceConstructorCandidates = GetCandidates(
