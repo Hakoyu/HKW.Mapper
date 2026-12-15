@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using HKW.SourceGeneratorUtils;
 using Microsoft.CodeAnalysis;
 
@@ -58,16 +59,11 @@ internal sealed class CollectionMappingProcessor
         if (
             sourceType is IArrayTypeSymbol sourceArray
             && targetType is IArrayTypeSymbol targetArray
+            && sourceArray.ElementType is INamedTypeSymbol sourceArrayElem
+            && targetArray.ElementType is INamedTypeSymbol targetArrayElem
         )
         {
-            if (
-                TryGetElementMapping(
-                    (INamedTypeSymbol)sourceArray.ElementType,
-                    (INamedTypeSymbol)targetArray.ElementType,
-                    out var map
-                )
-                is false
-            )
+            if (TryGetElementMapping(sourceArrayElem, targetArrayElem, out var map) is false)
                 return false;
             var source = $"{MapTargetInfo.SourceParamName}.{sourceProperty.AccessPath}";
             var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.AccessPath}";
@@ -75,7 +71,7 @@ internal sealed class CollectionMappingProcessor
             {
                 mapTarget.MapToMethod.Contents.Add("{");
                 mapTarget.MapToMethod.Contents.Add(
-                    $"{target} = new {targetArray.ElementType.GetGlobalFullName()}[{source}.Length];"
+                    $"{target} = new {targetArrayElem.GetGlobalFullName(includeNullability: false)}[{source}.Length];"
                 );
                 mapTarget.MapToMethod.Contents.Add($"for (var i = 0; i < {source}.Length; i++)");
                 mapTarget.MapToMethod.Contents.Add(
@@ -88,7 +84,7 @@ internal sealed class CollectionMappingProcessor
             {
                 mapTarget.MapFromMethod.Contents.Add("{");
                 mapTarget.MapFromMethod.Contents.Add(
-                    $"{source} = new {sourceArray.ElementType.GetGlobalFullName()}[{target}.Length];"
+                    $"{source} = new {sourceArrayElem.GetGlobalFullName(includeNullability: false)}[{target}.Length];"
                 );
                 mapTarget.MapFromMethod.Contents.Add($"for (var i = 0; i < {target}.Length; i++)");
                 mapTarget.MapFromMethod.Contents.Add(
@@ -241,18 +237,17 @@ internal sealed class CollectionMappingProcessor
                 && ConverterMappingProcessor.IsNullable(outputMember.Type) is false
             )
             {
-                _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                    Diagnostic.Create(
-                        Descriptors.NullableCollectionRequiresNullableTarget,
-                        inputMember.Locations[0],
-                        inputMember.AccessPath,
-                        outputMember.AccessPath
-                    )
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.NullableCollectionRequiresNullableTarget,
+                    inputMember.Locations[0],
+                    inputMember.AccessPath,
+                    outputMember.AccessPath
                 );
                 return;
             }
-            var selected = BuildSelectExpression(input, outputElement, convert);
-            var factory = BuildImmutableCollectionFactory(outputKind, outputElement, selected);
+            var elemTypeName = outputElement.GetGlobalFullName(includeNullability: false);
+            var selected = BuildSelectExpression(input, elemTypeName, convert);
+            var factory = BuildImmutableCollectionFactory(outputKind, elemTypeName, selected);
             var value =
                 ConverterMappingProcessor.IsNullable(inputMember.Type)
                 && ConverterMappingProcessor.IsNullable(outputMember.Type)
@@ -267,13 +262,11 @@ internal sealed class CollectionMappingProcessor
         var inputNullable = ConverterMappingProcessor.IsNullable(inputMember.Type);
         if (inputNullable && ConverterMappingProcessor.IsNullable(outputMember.Type) is false)
         {
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.NullableCollectionRequiresNullableTarget,
-                    inputMember.Locations[0],
-                    inputMember.AccessPath,
-                    outputMember.AccessPath
-                )
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.NullableCollectionRequiresNullableTarget,
+                inputMember.Locations[0],
+                inputMember.AccessPath,
+                outputMember.AccessPath
             );
             return;
         }
@@ -309,26 +302,21 @@ internal sealed class CollectionMappingProcessor
                 && ConverterMappingProcessor.IsNullable(outputMember.Type) is false
             )
             {
-                _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                    Diagnostic.Create(
-                        Descriptors.NullableCollectionRequiresNullableTarget,
-                        inputMember.Locations[0],
-                        inputMember.AccessPath,
-                        outputMember.AccessPath
-                    )
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.NullableCollectionRequiresNullableTarget,
+                    inputMember.Locations[0],
+                    inputMember.AccessPath,
+                    outputMember.AccessPath
                 );
                 return;
             }
+            var keyName = outputKey.GetGlobalFullName(includeNullability: false);
+            var valueName = outputValue.GetGlobalFullName(includeNullability: false);
             var pairType =
-                $"global::System.Collections.Generic.KeyValuePair<{outputKey.GetGlobalFullName()}, {outputValue.GetGlobalFullName()}>";
+                $"global::System.Collections.Generic.KeyValuePair<{keyName}, {valueName}>";
             var selected =
                 $"global::System.Linq.Enumerable.Select({input}, item => new {pairType}({convertKey("item.Key")}, {convertValue("item.Value")}))";
-            var factory = BuildImmutableDictionaryFactory(
-                outputKind,
-                outputKey,
-                outputValue,
-                selected
-            );
+            var factory = BuildImmutableDictionaryFactory(outputKind, keyName, valueName, selected);
             var value =
                 ConverterMappingProcessor.IsNullable(inputMember.Type)
                 && ConverterMappingProcessor.IsNullable(outputMember.Type)
@@ -343,13 +331,11 @@ internal sealed class CollectionMappingProcessor
         var inputNullable = ConverterMappingProcessor.IsNullable(inputMember.Type);
         if (inputNullable && ConverterMappingProcessor.IsNullable(outputMember.Type) is false)
         {
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.NullableCollectionRequiresNullableTarget,
-                    inputMember.Locations[0],
-                    inputMember.AccessPath,
-                    outputMember.AccessPath
-                )
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.NullableCollectionRequiresNullableTarget,
+                inputMember.Locations[0],
+                inputMember.AccessPath,
+                outputMember.AccessPath
             );
             return;
         }
@@ -368,41 +354,41 @@ internal sealed class CollectionMappingProcessor
 
     private static string BuildSelectExpression(
         string input,
-        INamedTypeSymbol outputElement,
+        string outputElementTypeName,
         Func<string, string> convert
     ) =>
-        $"global::System.Linq.Enumerable.Select({input}, item => ({outputElement.GetGlobalFullName()})({convert("item")}))";
+        $"global::System.Linq.Enumerable.Select({input}, item => ({outputElementTypeName})({convert("item")}))";
 
     private static string BuildImmutableCollectionFactory(
         string kind,
-        INamedTypeSymbol element,
+        string elementTypeName,
         string values
     ) =>
         kind switch
         {
             "ImmutableArray" =>
-                $"global::System.Collections.Immutable.ImmutableArray.CreateRange<{element.GetGlobalFullName()}>({values})",
+                $"global::System.Collections.Immutable.ImmutableArray.CreateRange<{elementTypeName}>({values})",
             "ImmutableList" =>
-                $"global::System.Collections.Immutable.ImmutableList.CreateRange<{element.GetGlobalFullName()}>({values})",
+                $"global::System.Collections.Immutable.ImmutableList.CreateRange<{elementTypeName}>({values})",
             "ImmutableHashSet" =>
-                $"global::System.Collections.Immutable.ImmutableHashSet.CreateRange<{element.GetGlobalFullName()}>({values})",
+                $"global::System.Collections.Immutable.ImmutableHashSet.CreateRange<{elementTypeName}>({values})",
             "FrozenSet" =>
-                $"global::System.Collections.Frozen.FrozenSet.ToFrozenSet<{element.GetGlobalFullName()}>({values})",
+                $"global::System.Collections.Frozen.FrozenSet.ToFrozenSet<{elementTypeName}>({values})",
             _ => throw new InvalidOperationException(),
         };
 
     private static string BuildImmutableDictionaryFactory(
         string kind,
-        INamedTypeSymbol key,
-        INamedTypeSymbol value,
+        string keyTypeName,
+        string valueTypeName,
         string values
     ) =>
         kind switch
         {
             "ImmutableDictionary" =>
-                $"global::System.Collections.Immutable.ImmutableDictionary.CreateRange<{key.GetGlobalFullName()}, {value.GetGlobalFullName()}>({values})",
+                $"global::System.Collections.Immutable.ImmutableDictionary.CreateRange<{keyTypeName}, {valueTypeName}>({values})",
             "FrozenDictionary" =>
-                $"global::System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary<{key.GetGlobalFullName()}, {value.GetGlobalFullName()}>({values})",
+                $"global::System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary<{keyTypeName}, {valueTypeName}>({values})",
             _ => throw new InvalidOperationException(),
         };
 
@@ -585,40 +571,162 @@ internal sealed class CollectionMappingProcessor
     {
         if (sourceType.SymbolEquals(targetType))
         {
-            mapping = new(value => value, value => value, true, true);
+            mapping = new(static value => value, static value => value, true, true);
             return true;
         }
         mapping = default;
-        if (_context.MapTargetDic.TryGetValue(sourceType, out var targets) is false)
-            return false;
-        var nested = targets.FirstOrDefault(t => t.TargetType.SymbolEquals(targetType));
-        var canMapTo = nested?.Direction.HasFlag(MapDirections.To) is true;
-        var canMapFrom = nested?.Direction.HasFlag(MapDirections.From) is true;
         if (
-            (canMapTo || canMapFrom)
-            && targetType is INamedTypeSymbol namedTarget
-            && namedTarget.InstanceConstructors.Any(c =>
-                c.Parameters.Length == 0 && nested!.ClassInfo.IsMappableMember(c)
-            )
+            TryFindNestedTarget(sourceType, targetType, out var nested) is false
+            || nested.HasAccessibleParameterlessTargetCtor is false
         )
+            return false;
+
+        var canMapTo = nested.Direction.HasFlag(MapDirections.To);
+        var canMapFrom = nested.Direction.HasFlag(MapDirections.From);
+        if (canMapTo is false && canMapFrom is false)
+            return false;
+
+        var targetTypeName = targetType.GetGlobalFullName(includeNullability: false);
+        var sourceTypeName = sourceType.GetGlobalFullName(includeNullability: false);
+        var captured = nested;
+        mapping = new(
+            canMapTo
+                ? value =>
+                    $"{captured.ExtensionClassFullName}.{captured.MapToName}({value}, new {targetTypeName}())"
+                : null,
+            canMapFrom
+                ? value =>
+                    $"{captured.ExtensionClassFullName}.{captured.MapFromName}(new {sourceTypeName}(), {value})"
+                : null,
+            canMapTo,
+            canMapFrom
+        );
+        return true;
+    }
+
+    private bool TryFindNestedTarget(
+        INamedTypeSymbol sourceType,
+        INamedTypeSymbol targetType,
+        out NestedElementTargetInfo targetInfo
+    )
+    {
+        var compilation = _context.ClassInfo.Compilation;
+        // 1. 优先检查源类型自身的 [MapTarget] 特性
+        var mapTargetAttrSymbol = compilation.GetTypeByMetadataName(
+            TypeFullNames.MapTargetAttributeFullName
+        );
+        foreach (var attribute in sourceType.GetAttributes())
         {
-            var nestedTarget = nested!;
-            var extensionType = nestedTarget.ClassInfo.ExtensionClassFullName;
-            mapping = new(
-                canMapTo
-                    ? value =>
-                        $"{extensionType}.{nestedTarget.MapToName}({value}, new {targetType.GetGlobalFullName()}())"
-                    : null,
-                canMapFrom
-                    ? value =>
-                        $"{extensionType}.{nestedTarget.MapFromName}(new {sourceType.GetGlobalFullName()}(), {value})"
-                    : null,
-                canMapTo,
-                canMapFrom
+            var isMapTarget = mapTargetAttrSymbol is not null
+                ? attribute.AttributeClass.SymbolEquals(mapTargetAttrSymbol)
+                : attribute.AttributeClass?.GetGlobalFullName(includeNullability: false)
+                    == TypeFullNames.MapTargetAttribute;
+            if (isMapTarget is false)
+                continue;
+
+            var info = attribute.GetInfo();
+            if (
+                info is null
+                || info.TryGetParam<INamedTypeSymbol>("TargetType", out var attrTarget) is false
+                || attrTarget.SymbolEquals(targetType) is false
+            )
+                continue;
+
+            var extensionClass =
+                $"global::HKW.Mapper.{sourceType.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat).Replace('.', '_')}MapExtensions";
+            targetInfo = BuildNestedTargetInfo(
+                compilation,
+                sourceType,
+                targetType,
+                info,
+                extensionClass,
+                containerSymbol: null
             );
             return true;
         }
+
+        // 2. 查找外部 [MapSource] 容器声明的嵌套映射
+        if (_context.ExternalMapSources.TryGetValue(sourceType, out var externalTargets))
+        {
+            var targetKey = targetType.GetGlobalFullName(includeNullability: false);
+            for (var i = 0; i < externalTargets.Count; i++)
+            {
+                if (
+                    string.Equals(
+                        externalTargets[i].TargetTypeKey,
+                        targetKey,
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    targetInfo = externalTargets[i];
+                    return true;
+                }
+            }
+        }
+
+        targetInfo = default;
         return false;
+    }
+
+    internal static NestedElementTargetInfo BuildNestedTargetInfo(
+        Compilation compilation,
+        INamedTypeSymbol sourceType,
+        INamedTypeSymbol targetType,
+        AttributeInfo info,
+        string extensionClassFullName,
+        INamedTypeSymbol? containerSymbol
+    )
+    {
+        var targetName = info.GetParam<string>("TargetName");
+        if (string.IsNullOrWhiteSpace(targetName))
+            targetName = targetType.Name;
+
+        var direction = MapDirections.Both;
+        if (info.TryGetParam<MapDirections>("Direction", out var explicitDirection))
+            direction = explicitDirection;
+        if (sourceType.IsValueType && sourceType.IsReadOnly)
+            direction &= ~MapDirections.From;
+
+        var isAsyncTo = false;
+        var isAsyncFrom = false;
+        if (
+            info.TryGetParam<INamedTypeSymbol>("Config", out var configType)
+            && configType.InheritedFrom(TypeFullNames.MapConfigClass)
+        )
+        {
+            foreach (var method in configType.GetMembers().OfType<IMethodSymbol>())
+            {
+                if (method.ReturnType.IsTaskLike() is false)
+                    continue;
+                if (method.HasAttribute(TypeFullNames.MapToConfigActionAttribute))
+                    isAsyncTo = true;
+                if (method.HasAttribute(TypeFullNames.MapFromConfigActionAttribute))
+                    isAsyncFrom = true;
+            }
+        }
+
+        var suffix = targetName == targetType.Name ? string.Empty : targetName;
+        var mapToName = $"MapTo{suffix}{(isAsyncTo ? "Async" : string.Empty)}";
+        var mapFromName = $"MapFrom{suffix}{(isAsyncFrom ? "Async" : string.Empty)}";
+
+        var hasAccessibleCtor = targetType.InstanceConstructors.Any(c =>
+            c.Parameters.Length == 0
+            && (
+                containerSymbol is not null
+                    ? compilation.IsSymbolAccessibleWithin(c, containerSymbol)
+                    : c.DeclaredAccessibility >= Accessibility.Internal
+            )
+        );
+
+        return new NestedElementTargetInfo(
+            TargetTypeKey: targetType.GetGlobalFullName(includeNullability: false),
+            Direction: direction,
+            MapToName: mapToName,
+            MapFromName: mapFromName,
+            ExtensionClassFullName: extensionClassFullName,
+            HasAccessibleParameterlessTargetCtor: hasAccessibleCtor
+        );
     }
 
     private static bool TryGetGeneric(

@@ -1,4 +1,5 @@
 ﻿using HKW.Mapper;
+using HKW.SourceGeneratorUtils;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -816,12 +817,17 @@ public sealed class DescriptorsTests
         string source
     )
     {
-        var diagnostics = RunGenerator(WithUsings(source));
+        var fullSource = WithUsings(source);
+        var diagnostics = RunGenerator(fullSource);
         var diagnostic = diagnostics.Single(d => d.Id == id);
 
         Assert.AreEqual(severity, diagnostic.Severity, diagnostic.ToString());
         Assert.AreNotEqual(Location.None, diagnostic.Location, diagnostic.ToString());
-        StringAssert.Contains(GetLocationText(diagnostic), locationText, diagnostic.ToString());
+        StringAssert.Contains(
+            GetLocationText(diagnostic, fullSource),
+            locationText,
+            diagnostic.ToString()
+        );
         foreach (var messagePart in messageParts)
             StringAssert.Contains(diagnostic.GetMessage(), messagePart, diagnostic.ToString());
     }
@@ -1111,7 +1117,7 @@ public sealed class DescriptorsTests
 
         Assert.AreEqual("MAP0036", diagnostic.Id);
         Assert.AreEqual(DiagnosticSeverity.Warning, diagnostic.Severity);
-        StringAssert.Contains(GetLocationText(diagnostic), "MapProperty");
+        StringAssert.Contains(GetLocationText(diagnostic, source), "MapProperty");
         StringAssert.Contains(diagnostic.GetMessage(), "From");
         StringAssert.Contains(diagnostic.GetMessage(), "To");
         StringAssert.Contains(diagnostic.GetMessage(), "skipped");
@@ -1163,7 +1169,7 @@ public sealed class DescriptorsTests
         Assert.IsTrue(diagnostics.All(d => d.Severity == DiagnosticSeverity.Warning));
         Assert.IsTrue(diagnostics.All(d => d.GetMessage().Contains("From")));
         Assert.IsTrue(diagnostics.All(d => d.GetMessage().Contains("To")));
-        var locations = diagnostics.Select(GetLocationText).ToArray();
+        var locations = diagnostics.Select(d => GetLocationText(d, source)).ToArray();
         Assert.IsTrue(locations.Any(x => x.StartsWith("MapProperty(")));
         Assert.IsTrue(locations.Any(x => x.StartsWith("MapCompositeProperty(")));
         Assert.IsTrue(locations.Any(x => x.StartsWith("MapField(")));
@@ -1883,22 +1889,27 @@ public sealed class DescriptorsTests
 
     private static string WithUsings(string source) => "using HKW.Mapper;\n" + source;
 
-    private static string GetLocationText(Diagnostic diagnostic) =>
-        diagnostic.Location.SourceTree!.GetText().ToString(diagnostic.Location.SourceSpan);
+    private static string GetLocationText(Diagnostic diagnostic, string source)
+    {
+        var tree = diagnostic.Location.SourceTree;
+        if (tree is not null)
+            return tree.GetText().ToString(diagnostic.Location.SourceSpan);
+
+        var span = diagnostic.Location.SourceSpan;
+        return source.Substring(span.Start, span.Length);
+    }
 
     private static IReadOnlyList<Diagnostic> RunGenerator(string source)
     {
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
-        var syntaxTree = CSharpSyntaxTree.ParseText(source, parseOptions);
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Select(path => MetadataReference.CreateFromFile(path))
-            .Append(MetadataReference.CreateFromFile(typeof(MapTargetAttribute).Assembly.Location));
-        var compilation = CSharpCompilation.Create(
+        var compilation = TestHelper.CreateCompilation(
             "DescriptorTests",
-            [syntaxTree],
-            references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            [source],
+            additionalReferences:
+            [
+                MetadataReference.CreateFromFile(typeof(MapTargetAttribute).Assembly.Location),
+            ],
+            parseOptions: parseOptions
         );
         var inputErrors = compilation
             .GetDiagnostics()
@@ -1910,13 +1921,11 @@ public sealed class DescriptorsTests
             string.Join(Environment.NewLine, inputErrors.Select(d => d.ToString()))
         );
 
-        var generator = new HKW.Mapper.SourceGenerator.Generator();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            [generator.AsSourceGenerator()],
-            parseOptions: parseOptions
-        );
-
-        driver = driver.RunGenerators(compilation);
-        return driver.GetRunResult().Diagnostics;
+        var runResult =
+            TestHelper.RunGeneratorFromCompilation<HKW.Mapper.SourceGenerator.Generator>(
+                compilation,
+                parseOptions: parseOptions
+            );
+        return runResult.RunResult.Diagnostics;
     }
 }

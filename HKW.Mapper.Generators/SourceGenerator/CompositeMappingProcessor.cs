@@ -45,13 +45,11 @@ internal sealed class CompositeMappingProcessor
             is false
         )
         {
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.CompositeSourceTypeMismatch,
-                    location,
-                    converterType.TypeArguments[0].GetName(),
-                    propertySymbol.Type.GetName()
-                )
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.CompositeSourceTypeMismatch,
+                location,
+                converterType.TypeArguments[0].GetName(),
+                propertySymbol.Type.GetName()
             );
             return true;
         }
@@ -60,12 +58,11 @@ internal sealed class CompositeMappingProcessor
             || tupleType.IsTupleType is false
         )
         {
-            var diagnostic = Diagnostic.Create(
+            _context.ClassInfo.Diagnostics.Report(
                 Descriptors.CompositeConverterRequiresTuple,
                 location,
                 converterType.GetName()
             );
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return true;
         }
 
@@ -100,13 +97,12 @@ internal sealed class CompositeMappingProcessor
         var tupleElements = tupleType.TupleElements;
         if (tupleElements.Length != targetPropertyNames.Length)
         {
-            var diagnostic = Diagnostic.Create(
+            _context.ClassInfo.Diagnostics.Report(
                 Descriptors.CompositeTargetMemberCountMismatch,
                 location,
                 targetPropertyNames.Length,
                 tupleElements.Length
             );
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return;
         }
 
@@ -126,7 +122,7 @@ internal sealed class CompositeMappingProcessor
                 is false
             )
             {
-                var diagnostic = Diagnostic.Create(
+                _context.ClassInfo.Diagnostics.Report(
                     Descriptors.CompositeTargetMemberTypeMismatch,
                     location,
                     targetProperty.Name,
@@ -134,7 +130,6 @@ internal sealed class CompositeMappingProcessor
                     i + 1,
                     tupleElements[i].Type.GetName()
                 );
-                _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
                 return;
             }
             targetProperties.Add(targetProperty);
@@ -154,12 +149,10 @@ internal sealed class CompositeMappingProcessor
             {
                 foreach (var targetProperty in unsupportedTargets)
                 {
-                    _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                        Diagnostic.Create(
-                            Descriptors.ConditionalTargetMemberCannotBeInitialized,
-                            location,
-                            targetProperty.AccessPath
-                        )
+                    _context.ClassInfo.Diagnostics.Report(
+                        Descriptors.ConditionalTargetMemberCannotBeInitialized,
+                        location,
+                        targetProperty.AccessPath
                     );
                 }
                 direction &= ~MapDirections.To;
@@ -255,12 +248,10 @@ internal sealed class CompositeMappingProcessor
             );
             foreach (var targetProperty in targetProperties.Where(x => x.IsInitOnly))
             {
-                _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                    Diagnostic.Create(
-                        Descriptors.InitTargetMemberCannotBeCreated,
-                        location,
-                        targetProperty.AccessPath
-                    )
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.InitTargetMemberCannotBeCreated,
+                    location,
+                    targetProperty.AccessPath
                 );
             }
         }
@@ -324,11 +315,10 @@ internal sealed class CompositeMappingProcessor
                 != targetPropertyNames.Length
         )
         {
-            var diagnostic = Diagnostic.Create(
+            _context.ClassInfo.Diagnostics.Report(
                 Descriptors.InvalidCompositeTargetMemberNames,
                 location
             );
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return;
         }
 
@@ -337,12 +327,11 @@ internal sealed class CompositeMappingProcessor
         );
         if (converterInterface is null)
         {
-            var diagnostic = Diagnostic.Create(
+            _context.ClassInfo.Diagnostics.Report(
                 Descriptors.ConverterDoesNotImplementIMapCompositeConverter,
                 location,
                 converterType.GetName()
             );
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return;
         }
         var converterSourceType = converterInterface.TypeArguments[0];
@@ -351,13 +340,12 @@ internal sealed class CompositeMappingProcessor
             is false
         )
         {
-            var diagnostic = Diagnostic.Create(
+            _context.ClassInfo.Diagnostics.Report(
                 Descriptors.CompositeSourceTypeMismatch,
                 location,
                 converterInterface.TypeArguments[0].GetName(),
                 sourceProperty.Type.GetName()
             );
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return;
         }
         if (
@@ -365,12 +353,11 @@ internal sealed class CompositeMappingProcessor
             || tupleType.IsTupleType is false
         )
         {
-            var diagnostic = Diagnostic.Create(
+            _context.ClassInfo.Diagnostics.Report(
                 Descriptors.CompositeConverterRequiresTuple,
                 location,
                 converterType.GetName()
             );
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return;
         }
 

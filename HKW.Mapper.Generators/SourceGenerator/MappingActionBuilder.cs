@@ -29,13 +29,11 @@ internal sealed class MappingActionBuilder
         if (effectiveDirection == 0 && attributeData is not null)
         {
             var syntaxReference = attributeData.ApplicationSyntaxReference!;
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.MemberDirectionConflictsWithMapTarget,
-                    syntaxReference.SyntaxTree.GetLocation(syntaxReference.Span),
-                    memberDirection,
-                    mapTarget.Direction
-                )
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.MemberDirectionConflictsWithMapTarget,
+                syntaxReference.SyntaxTree.GetLocation(syntaxReference.Span),
+                memberDirection,
+                mapTarget.Direction
             );
         }
         return effectiveDirection;
@@ -78,12 +76,10 @@ internal sealed class MappingActionBuilder
             if (targetMember.IsInitOnly)
             {
                 mapTarget.MapToMethod.Contents.RemoveRange(contentStart, addedCount);
-                _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                    Diagnostic.Create(
-                        Descriptors.InitTargetMemberCannotBeCreated,
-                        sourceMember.Locations[0],
-                        targetMember.AccessPath
-                    )
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.InitTargetMemberCannotBeCreated,
+                    sourceMember.Locations[0],
+                    targetMember.AccessPath
                 );
             }
             return;
@@ -108,12 +104,10 @@ internal sealed class MappingActionBuilder
 
         if (targetMember.IsInitOnly)
         {
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.InitTargetMemberCannotBeCreated,
-                    sourceMember.Locations[0],
-                    targetMember.AccessPath
-                )
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.InitTargetMemberCannotBeCreated,
+                sourceMember.Locations[0],
+                targetMember.AccessPath
             );
         }
     }
@@ -130,12 +124,10 @@ internal sealed class MappingActionBuilder
         var count = mapTarget.MapFromMethod.Contents.Count - contentStart;
         if (count > 0)
             mapTarget.MapFromMethod.Contents.RemoveRange(contentStart, count);
-        _context.ClassInfo.ProductionContext.ReportDiagnostic(
-            Diagnostic.Create(
-                Descriptors.InitOnlySourceMemberCannotMapFrom,
-                sourceMember.Locations[0],
-                sourceMember.AccessPath
-            )
+        _context.ClassInfo.Diagnostics.Report(
+            Descriptors.InitOnlySourceMemberCannotMapFrom,
+            sourceMember.Locations[0],
+            sourceMember.AccessPath
         );
     }
 
@@ -156,25 +148,23 @@ internal sealed class MappingActionBuilder
             }
             else if (_context.ClassInfo.MapTargets.All(x => x.TargetName != targetName))
             {
-                var diagnostic = Diagnostic.Create(
+                _context.ClassInfo.Diagnostics.Report(
                     Descriptors.MemberMappingTargetNotFound,
                     attribute.ApplicationSyntaxReference!.SyntaxTree.GetLocation(
                         attribute.ApplicationSyntaxReference.Span
                     ),
                     targetName
                 );
-                _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
             }
         }
         if (matchingAttributes.Count <= 1)
             return matchingAttributes;
 
-        var ambiguousDiagnostic = Diagnostic.Create(
+        _context.ClassInfo.Diagnostics.Report(
             Descriptors.MemberMappingTargetAmbiguous,
             propertySymbol.Locations[0],
             propertySymbol.Name
         );
-        _context.ClassInfo.ProductionContext.ReportDiagnostic(ambiguousDiagnostic);
         return null;
     }
 
@@ -189,11 +179,9 @@ internal sealed class MappingActionBuilder
     internal void ReportConfigConverterOverridesAttribute(AttributeData attribute)
     {
         var syntaxReference = attribute.ApplicationSyntaxReference!;
-        _context.ClassInfo.ProductionContext.ReportDiagnostic(
-            Diagnostic.Create(
-                Descriptors.MapConfigConverterOverridesAttribute,
-                syntaxReference.SyntaxTree.GetLocation(syntaxReference.Span)
-            )
+        _context.ClassInfo.Diagnostics.Report(
+            Descriptors.MapConfigConverterOverridesAttribute,
+            syntaxReference.SyntaxTree.GetLocation(syntaxReference.Span)
         );
     }
 
@@ -368,14 +356,13 @@ internal sealed class MappingActionBuilder
                 && conflictingMapping.Source is not null
             )
             {
-                var diagnostic = Diagnostic.Create(
+                _context.ClassInfo.Diagnostics.Report(
                     Descriptors.DuplicateMapTargetMember,
                     sourceProperty.Locations[0],
                     conflictingMapping.Source.Name,
                     sourceProperty.Name,
                     targetProperty.AccessPath
                 );
-                _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
                 return false;
             }
         }

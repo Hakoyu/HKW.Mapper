@@ -9,7 +9,7 @@ namespace HKW.Mapper.SourceGenerator;
 internal class ClassInfo
 {
     public ClassInfo(
-        SourceProductionContext productionContext,
+        DiagnosticBag diagnostics,
         Compilation compilation,
         TypeDeclarationSyntax? classSyntax,
         INamedTypeSymbol classSymbol,
@@ -18,7 +18,7 @@ internal class ClassInfo
         TypeDeclarationSyntax? outputContainerSyntax = null
     )
     {
-        ProductionContext = productionContext;
+        Diagnostics = diagnostics;
         Compilation = compilation;
         ClassSyntax = classSyntax;
         ClassSymbol = classSymbol;
@@ -34,14 +34,13 @@ internal class ClassInfo
                 continue;
             if (MapTargets.Add(mapTarget) is false)
             {
-                var diagnostic = Diagnostic.Create(
+                Diagnostics.Report(
                     Descriptors.DuplicateMapMethodName,
                     attributeData?.ApplicationSyntaxReference?.SyntaxTree.GetLocation(
                         attributeData.ApplicationSyntaxReference.Span
                     ),
                     mapTarget.TargetName
                 );
-                ProductionContext.ReportDiagnostic(diagnostic);
             }
         }
         ResolveMapConstructors();
@@ -106,7 +105,7 @@ internal class ClassInfo
     }
 
     public Compilation Compilation { get; }
-    public SourceProductionContext ProductionContext { get; }
+    public DiagnosticBag Diagnostics { get; }
     public string Namespace { get; }
     public string Name { get; }
     public string TypeName =>
@@ -121,7 +120,7 @@ internal class ClassInfo
     public bool UsesExternalContainer => OutputContainerSymbol is not null;
     public string ExtensionClassFullName =>
         UsesExternalContainer
-            ? OutputContainerSymbol!.GetGlobalFullName()
+            ? OutputContainerSymbol!.GetGlobalFullName(includeNullability: false)
             : $"global::HKW.Mapper.{ClassSymbol.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat).Replace('.', '_')}MapExtensions";
 
     public HashSet<MapTargetInfo> MapTargets { get; } = [];
@@ -174,15 +173,13 @@ internal class ClassInfo
                 : MapTargets.FirstOrDefault(x => x.TargetName == selector.Value as string);
             if (target is null)
             {
-                ProductionContext.ReportDiagnostic(
-                    Diagnostic.Create(
-                        UsesExternalContainer
-                            ? Descriptors.MapSourceConstructorTargetNotFound
-                            : Descriptors.MapConstructorTargetNotFound,
-                        location,
-                        selector.Value?.ToString() ?? string.Empty,
-                        ClassSymbol.GetName()
-                    )
+                Diagnostics.Report(
+                    UsesExternalContainer
+                        ? Descriptors.MapSourceConstructorTargetNotFound
+                        : Descriptors.MapConstructorTargetNotFound,
+                    location,
+                    selector.Value?.ToString() ?? string.Empty,
+                    ClassSymbol.GetName()
                 );
                 continue;
             }
@@ -206,13 +203,11 @@ internal class ClassInfo
                 .ToArray();
             if (constructors.Length == 0)
             {
-                ProductionContext.ReportDiagnostic(
-                    Diagnostic.Create(
-                        Descriptors.MapConstructorNotFound,
-                        location,
-                        target.TargetType.GetName(),
-                        string.Join(", ", parameterTypes.Select(x => x.GetName()))
-                    )
+                Diagnostics.Report(
+                    Descriptors.MapConstructorNotFound,
+                    location,
+                    target.TargetType.GetName(),
+                    string.Join(", ", parameterTypes.Select(x => x.GetName()))
                 );
                 continue;
             }
@@ -220,24 +215,20 @@ internal class ClassInfo
             var constructor = constructors[0];
             if (target.TargetType.IsAbstract || IsAccessible(constructor) is false)
             {
-                ProductionContext.ReportDiagnostic(
-                    Diagnostic.Create(
-                        Descriptors.MapConstructorInaccessible,
-                        location,
-                        target.TargetType.GetName()
-                    )
+                Diagnostics.Report(
+                    Descriptors.MapConstructorInaccessible,
+                    location,
+                    target.TargetType.GetName()
                 );
                 continue;
             }
             if (target.AddConstructor(constructor, isAutomatic: false, location) is false)
             {
-                ProductionContext.ReportDiagnostic(
-                    Diagnostic.Create(
-                        Descriptors.DuplicateMapConstructor,
-                        location,
-                        string.Join(", ", parameterTypes.Select(x => x.GetName())),
-                        target.TargetName
-                    )
+                Diagnostics.Report(
+                    Descriptors.DuplicateMapConstructor,
+                    location,
+                    string.Join(", ", parameterTypes.Select(x => x.GetName())),
+                    target.TargetName
                 );
             }
         }
@@ -320,14 +311,13 @@ internal class MapTargetInfo : IEquatable<MapTargetInfo>
         {
             if (configType.InheritedFrom(TypeFullNames.MapConfigClass) is false)
             {
-                var diagnostic = Diagnostic.Create(
+                classInfo.Diagnostics.Report(
                     Descriptors.InvalidMapConfigType,
                     attributeData?.ApplicationSyntaxReference?.SyntaxTree.GetLocation(
                         attributeData.ApplicationSyntaxReference.Span
                     ),
                     configType.GetName()
                 );
-                classInfo.ProductionContext.ReportDiagnostic(diagnostic);
                 IsInvalid = true;
                 return;
             }
@@ -336,7 +326,7 @@ internal class MapTargetInfo : IEquatable<MapTargetInfo>
                 || TargetType?.SymbolEquals(configType.BaseType.TypeArguments[1]) is not true
             )
             {
-                var diagnostic = Diagnostic.Create(
+                classInfo.Diagnostics.Report(
                     Descriptors.MapConfigGenericTypeMismatch,
                     attributeData?.ApplicationSyntaxReference?.SyntaxTree.GetLocation(
                         attributeData.ApplicationSyntaxReference.Span
@@ -346,7 +336,6 @@ internal class MapTargetInfo : IEquatable<MapTargetInfo>
                     sourceType.GetName(),
                     TargetType?.GetName()
                 );
-                classInfo.ProductionContext.ReportDiagnostic(diagnostic);
                 IsInvalid = true;
                 return;
             }
@@ -370,12 +359,10 @@ internal class MapTargetInfo : IEquatable<MapTargetInfo>
             && Direction.HasFlag(MapDirections.From)
         )
         {
-            classInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.ReadOnlyStructCannotMapFrom,
-                    MapTargetLocation,
-                    SourceType.GetName()
-                )
+            classInfo.Diagnostics.Report(
+                Descriptors.ReadOnlyStructCannotMapFrom,
+                MapTargetLocation,
+                SourceType.GetName()
             );
             Direction &= ~MapDirections.From;
         }
@@ -433,47 +420,53 @@ internal class MapTargetInfo : IEquatable<MapTargetInfo>
             }
         }
         var lowestAccessibility = sourceType.GetLowestAccessibility(resolvedTargetType);
+        var resolvedTargetTypeName = resolvedTargetType.GetGlobalFullName(
+            includeNullability: false
+        );
+        var sourceTypeName = SourceType.GetGlobalFullName(includeNullability: false);
         // MapTo扩展方法
         MapToMethod = new(
             ConfigInfo?.MapTo.IsAsync is true
-                ? $"async {GeneratorHelper.TaskTypeFullName}<{resolvedTargetType.GetGlobalFullName()}>"
-                : resolvedTargetType.GetGlobalFullName(),
+                ? $"{GeneratorHelper.TaskTypeFullName}<{resolvedTargetTypeName}>"
+                : resolvedTargetTypeName,
             MapToName,
             string.Empty
         )
         {
+            IsAsync = ConfigInfo?.MapTo.IsAsync is true,
             IsStatic = true,
             Accessibility = lowestAccessibility,
             Params =
             [
-                new(SourceType, SourceParamName) { GenerateType = ParameterGenerateType.This },
-                new(resolvedTargetType, TargetParamName),
+                new(sourceTypeName, SourceParamName) { GenerateType = ParameterGenerateType.This },
+                new(resolvedTargetTypeName, TargetParamName),
             ],
         };
 
         // MapFrom扩展方法
         MapFromMethod = new(
             ConfigInfo?.MapFrom.IsAsync is true
-                ? $"async {GeneratorHelper.TaskTypeFullName}<{SourceType.GetGlobalFullName()}>"
-                : SourceType.GetGlobalFullName(),
+                ? $"{GeneratorHelper.TaskTypeFullName}<{sourceTypeName}>"
+                : sourceTypeName,
             MapFromName,
             string.Empty
         )
         {
+            IsAsync = ConfigInfo?.MapFrom.IsAsync is true,
             IsStatic = true,
             Accessibility = lowestAccessibility,
             Params =
             [
                 SourceType.IsValueType
-                    ? new($"ref {SourceType.GetGlobalFullName()}", SourceParamName)
+                    ? new($"ref {sourceTypeName}", SourceParamName)
                     {
                         GenerateType = ParameterGenerateType.This,
                     }
-                    : new(SourceType, SourceParamName)
+                    : new(sourceTypeName, SourceParamName)
                     {
                         GenerateType = ParameterGenerateType.This,
                     },
-                new(resolvedTargetType, TargetParamName),
+                new(resolvedTargetTypeName, TargetParamName),
             ],
         };
     }
@@ -644,12 +637,10 @@ internal sealed class MapConfigInfo
         };
         if (expressions is null)
         {
-            _classInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.MapConfigIgnoreInitializerCannotBeAnalyzed,
-                    propertySyntax.GetLocation(),
-                    propertySymbol.Name
-                )
+            _classInfo.Diagnostics.Report(
+                Descriptors.MapConfigIgnoreInitializerCannotBeAnalyzed,
+                propertySyntax.GetLocation(),
+                propertySymbol.Name
             );
             return true;
         }
@@ -667,12 +658,10 @@ internal sealed class MapConfigInfo
 
             if (reportedUnanalyzableInitializer)
                 continue;
-            _classInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.MapConfigIgnoreInitializerCannotBeAnalyzed,
-                    expression.GetLocation(),
-                    propertySymbol.Name
-                )
+            _classInfo.Diagnostics.Report(
+                Descriptors.MapConfigIgnoreInitializerCannotBeAnalyzed,
+                expression.GetLocation(),
+                propertySymbol.Name
             );
             reportedUnanalyzableInitializer = true;
         }
@@ -720,11 +709,10 @@ internal sealed class MapConfigInfo
         }
         if (string.IsNullOrWhiteSpace(sourceName) || string.IsNullOrWhiteSpace(targetName))
         {
-            var diagnostic = Diagnostic.Create(
+            _classInfo.Diagnostics.Report(
                 Descriptors.InvalidMapConfigConverterMemberName,
                 propertySymbol.Locations[0]
             );
-            _classInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return false;
         }
 
@@ -755,11 +743,9 @@ internal sealed class MapConfigInfo
         };
         if (argumentList?.Arguments.Count != 4)
         {
-            _classInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.MapConfigCompositeInitializerCannotBeAnalyzed,
-                    propertySymbol.Locations[0]
-                )
+            _classInfo.Diagnostics.Report(
+                Descriptors.MapConfigCompositeInitializerCannotBeAnalyzed,
+                propertySymbol.Locations[0]
             );
             return false;
         }
@@ -778,11 +764,9 @@ internal sealed class MapConfigInfo
         };
         if (targetExpressions is null)
         {
-            _classInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.MapConfigCompositeInitializerCannotBeAnalyzed,
-                    propertySymbol.Locations[0]
-                )
+            _classInfo.Diagnostics.Report(
+                Descriptors.MapConfigCompositeInitializerCannotBeAnalyzed,
+                propertySymbol.Locations[0]
             );
             return false;
         }
@@ -797,11 +781,9 @@ internal sealed class MapConfigInfo
             || targetNames.Distinct(StringComparer.Ordinal).Count() != targetNames.Length
         )
         {
-            _classInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.InvalidMapConfigCompositeMemberNames,
-                    propertySymbol.Locations[0]
-                )
+            _classInfo.Diagnostics.Report(
+                Descriptors.InvalidMapConfigCompositeMemberNames,
+                propertySymbol.Locations[0]
             );
             return false;
         }
@@ -827,21 +809,19 @@ internal sealed class MapConfigInfo
     {
         if (methodSymbol.Parameters.Length > 0)
         {
-            var diagnostic = Diagnostic.Create(
+            _classInfo.Diagnostics.Report(
                 Descriptors.MapConfigActionCannotHaveParameters,
                 methodSymbol.Locations[0]
             );
-            _classInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return;
         }
 
         if (methodSymbol.DeclaredAccessibility < Accessibility.Internal)
         {
-            var diagnostic = Diagnostic.Create(
+            _classInfo.Diagnostics.Report(
                 Descriptors.MapConfigActionMethodInaccessible,
                 methodSymbol.Locations[0]
             );
-            _classInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return;
         }
 
@@ -858,11 +838,10 @@ internal sealed class MapConfigInfo
             attributeInfo.TryGetParam<string>("PropertyName", out var name);
             if (string.IsNullOrEmpty(name))
             {
-                var diagnostic = Diagnostic.Create(
+                _classInfo.Diagnostics.Report(
                     Descriptors.InvalidMapConfigActionMemberName,
                     methodSymbol.Locations[0]
                 );
-                _classInfo.ProductionContext.ReportDiagnostic(diagnostic);
                 return;
             }
             var result = mode switch
@@ -883,19 +862,16 @@ internal sealed class MapConfigInfo
             };
             if (result is false)
             {
-                var diagnostic = Diagnostic.Create(
+                _classInfo.Diagnostics.Report(
                     Descriptors.DuplicateMapConfigActionForMember,
                     methodSymbol.Locations[0]
                 );
-                _classInfo.ProductionContext.ReportDiagnostic(diagnostic);
             }
         }
 
         if (actionInfo.IsAsync is false)
         {
-            actionInfo.IsAsync = methodSymbol.ReturnType.InheritedFrom(
-                GeneratorHelper.TaskTypeFullName
-            );
+            actionInfo.IsAsync = methodSymbol.ReturnType.IsTaskLike();
         }
     }
 }

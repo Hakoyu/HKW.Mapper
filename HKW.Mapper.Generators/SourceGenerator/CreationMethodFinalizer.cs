@@ -22,12 +22,10 @@ internal sealed class CreationMethodFinalizer
         {
             foreach (var memberName in mapTarget.CreationInitializers.Keys)
             {
-                _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                    Diagnostic.Create(
-                        Descriptors.InitTargetMemberCannotBeCreated,
-                        mapTarget.MapTargetLocation,
-                        memberName
-                    )
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.InitTargetMemberCannotBeCreated,
+                    mapTarget.MapTargetLocation,
+                    memberName
                 );
             }
         }
@@ -36,14 +34,15 @@ internal sealed class CreationMethodFinalizer
             .MemberByName.Values.Where(x => x.IsRequired)
             .Distinct()
             .ToArray();
+        var targetTypeName = mapTarget.TargetType.GetGlobalFullName(includeNullability: false);
         foreach (var constructorInfo in mapTarget.Constructors)
         {
             var constructor = constructorInfo.Constructor;
             var setsRequiredMembers = constructor
                 .GetAttributes()
                 .Any(x =>
-                    x.AttributeClass?.GetGlobalFullName()
-                    == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute"
+                    x.AttributeClass?.GetGlobalFullName(includeNullability: false)
+                    == "global::System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute"
                 );
             var missingRequired = setsRequiredMembers
                 ? []
@@ -58,12 +57,10 @@ internal sealed class CreationMethodFinalizer
                     )
                 )
                 {
-                    _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                        Diagnostic.Create(
-                            Descriptors.RequiredTargetMemberNotInitialized,
-                            constructorInfo.Location,
-                            member.Name
-                        )
+                    _context.ClassInfo.Diagnostics.Report(
+                        Descriptors.RequiredTargetMemberNotInitialized,
+                        constructorInfo.Location,
+                        member.Name
                     );
                 }
                 continue;
@@ -71,14 +68,13 @@ internal sealed class CreationMethodFinalizer
 
             var initializer = BuildObjectInitializer(mapTarget);
             var arguments = constructor.Parameters.Select(GetConstructorArgument).ToArray();
-            var creation =
-                $"new {mapTarget.TargetType.GetGlobalFullName()}({string.Join(", ", arguments)}){initializer}";
+            var creation = $"new {targetTypeName}({string.Join(", ", arguments)}){initializer}";
             if (constructor.Parameters.Length == 0)
             {
                 if (mapTarget.TargetType.IsReferenceType)
                 {
                     mapTarget.MapToMethod.Params![1] = new(
-                        $"{mapTarget.TargetType.GetGlobalFullName()}?",
+                        $"{targetTypeName}?",
                         MapTargetInfo.TargetParamName
                     );
                     mapTarget.MapToMethod.Contents.Insert(
@@ -102,12 +98,16 @@ internal sealed class CreationMethodFinalizer
                 string.Empty
             )
             {
+                IsAsync = mapTarget.MapToMethod.IsAsync,
                 IsStatic = true,
                 Accessibility = mapTarget.MapToMethod.Accessibility,
                 Params = [],
             };
             method.Params.Add(
-                new(mapTarget.SourceType, MapTargetInfo.SourceParamName)
+                new(
+                    mapTarget.SourceType.GetGlobalFullName(includeNullability: false),
+                    MapTargetInfo.SourceParamName
+                )
                 {
                     GenerateType = ParameterGenerateType.This,
                 }
@@ -115,8 +115,8 @@ internal sealed class CreationMethodFinalizer
             method.Params.Add(
                 new(
                     mapTarget.TargetType.IsReferenceType
-                        ? $"{mapTarget.TargetType.GetGlobalFullName()}?"
-                        : $"global::System.Nullable<{mapTarget.TargetType.GetGlobalFullName()}>",
+                        ? $"{targetTypeName}?"
+                        : $"global::System.Nullable<{targetTypeName}>",
                     MapTargetInfo.TargetParamName
                 )
             );
@@ -181,11 +181,12 @@ internal sealed class CreationMethodFinalizer
     {
         if (mapTarget.ConfigInfo is null)
             return;
+        var configTypeName = mapTarget.ConfigInfo.Type.GetGlobalFullName(includeNullability: false);
         mapTarget.MapToMethod.Contents.Add(
-            $"var {MapConfigInfo.ConfigName} = new {mapTarget.ConfigInfo.Type.GetGlobalFullName()}({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName});"
+            $"var {MapConfigInfo.ConfigName} = new {configTypeName}({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName});"
         );
         mapTarget.MapFromMethod.Contents.Add(
-            $"var {MapConfigInfo.ConfigName} = new {mapTarget.ConfigInfo.Type.GetGlobalFullName()}({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName});"
+            $"var {MapConfigInfo.ConfigName} = new {configTypeName}({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName});"
         );
     }
 }

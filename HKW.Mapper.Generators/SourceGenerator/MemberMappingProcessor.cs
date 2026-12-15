@@ -72,14 +72,12 @@ internal sealed class MemberMappingProcessor
                 && _context.ClassInfo.MapTargets.All(x => x.TargetName != targetName)
             )
             {
-                _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                    Diagnostic.Create(
-                        Descriptors.MemberMappingTargetNotFound,
-                        attribute.ApplicationSyntaxReference!.SyntaxTree.GetLocation(
-                            attribute.ApplicationSyntaxReference.Span
-                        ),
-                        targetName
-                    )
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.MemberMappingTargetNotFound,
+                    attribute.ApplicationSyntaxReference!.SyntaxTree.GetLocation(
+                        attribute.ApplicationSyntaxReference.Span
+                    ),
+                    targetName
                 );
             }
         }
@@ -107,13 +105,11 @@ internal sealed class MemberMappingProcessor
                     $"{mapTarget.TargetName}:{propertySymbol.IsField}:{propertySymbol.Name}";
                 if (_context.ReportedIgnoreConflicts.Add(conflictKey))
                 {
-                    _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                        Diagnostic.Create(
-                            Descriptors.MapIgnoreOverridesMappingAttributes,
-                            location,
-                            propertySymbol.Name,
-                            mapTarget.TargetName
-                        )
+                    _context.ClassInfo.Diagnostics.Report(
+                        Descriptors.MapIgnoreOverridesMappingAttributes,
+                        location,
+                        propertySymbol.Name,
+                        mapTarget.TargetName
                     );
                 }
             }
@@ -127,11 +123,9 @@ internal sealed class MemberMappingProcessor
         )
         {
             var syntaxReference = targetCompositeAttributes[0].ApplicationSyntaxReference!;
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.CompositeMappingOverridesRegularMapping,
-                    syntaxReference.SyntaxTree.GetLocation(syntaxReference.Span)
-                )
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.CompositeMappingOverridesRegularMapping,
+                syntaxReference.SyntaxTree.GetLocation(syntaxReference.Span)
             );
         }
         if (
@@ -171,12 +165,11 @@ internal sealed class MemberMappingProcessor
 
         if (matchingAttributes.Count > 1)
         {
-            var diagnostic = Diagnostic.Create(
+            _context.ClassInfo.Diagnostics.Report(
                 Descriptors.MemberMappingTargetAmbiguous,
                 propertySymbol.Locations[0],
                 propertySymbol.Name
             );
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return;
         }
         var attributeData = matchingAttributes.FirstOrDefault();
@@ -252,12 +245,10 @@ internal sealed class MemberMappingProcessor
             var location = attributeData?.ApplicationSyntaxReference?.SyntaxTree.GetLocation(
                 attributeData.ApplicationSyntaxReference.Span
             ) ?? propertySymbol.Locations[0];
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.ConditionalTargetMemberCannotBeInitialized,
-                    location,
-                    targetProperty.AccessPath
-                )
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.ConditionalTargetMemberCannotBeInitialized,
+                location,
+                targetProperty.AccessPath
             );
             direction &= ~MapDirections.To;
         }
@@ -368,12 +359,11 @@ internal sealed class MemberMappingProcessor
             if (TryMapNullableProperty(mapTarget, propertySymbol, targetProperty))
                 return;
             // 如果当前属性类型与目标属性类型不一样, 则异常
-            var diagnostic = Diagnostic.Create(
+            _context.ClassInfo.Diagnostics.Report(
                 Descriptors.TargetMemberTypeIncompatible,
                 propertySymbol.Locations[0],
                 targetProperty.ToString()
             );
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return;
         }
         if (propertySymbol.Type.SpecialType != SpecialType.System_String)
@@ -392,12 +382,11 @@ internal sealed class MemberMappingProcessor
             if (propertySymbol.Type.IsReferenceType && mapType is not MapPropertyType.Reference)
             {
                 // 如果是引用类型, 则错误
-                var diagnostic = Diagnostic.Create(
+                _context.ClassInfo.Diagnostics.Report(
                     Descriptors.SourceMemberIsReferenceType,
                     propertySymbol.Locations[0],
                     $"{mapTarget.SourceType.Name}.{propertySymbol.Name}"
                 );
-                _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
                 return;
             }
         }

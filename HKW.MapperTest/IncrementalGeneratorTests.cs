@@ -1,0 +1,337 @@
+using HKW.Mapper;
+using HKW.SourceGeneratorUtils;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+namespace HKW.MapperTest;
+
+[TestClass]
+public sealed class IncrementalGeneratorTests
+{
+    private static readonly MetadataReference[] MapperReferences =
+    [
+        MetadataReference.CreateFromFile(typeof(MapTargetAttribute).Assembly.Location),
+    ];
+
+    private static readonly CSharpParseOptions ParseOptions =
+        CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+
+    [TestMethod]
+    public void MapTarget_HitsIncrementalCacheAndDoesNotLeakRoslynObjects()
+    {
+        var sources = new[]
+        {
+            """
+                using System.Collections.Generic;
+                using HKW.Mapper;
+
+                namespace SampleApp;
+
+                [MapTarget(typeof(ItemTarget))]
+                public sealed class ItemSource
+                {
+                    public int Id { get; set; }
+                }
+
+                public sealed class ItemTarget
+                {
+                    public int Id { get; set; }
+                }
+
+                [MapTarget(typeof(OrderTarget), MapFields = true)]
+                public sealed class OrderSource
+                {
+                    public string Name { get; set; } = string.Empty;
+                    public int Count;
+                    public List<ItemSource> Items { get; set; } = [];
+                }
+
+                public sealed class OrderTarget
+                {
+                    public string Name { get; set; } = string.Empty;
+                    public int Count;
+                    public List<ItemTarget> Items { get; set; } = [];
+                }
+                """,
+        };
+
+        var result = TestHelper.RunGenerator<HKW.Mapper.SourceGenerator.Generator>(
+            sources,
+            additionalReferences: MapperReferences,
+            parseOptions: ParseOptions
+        );
+        result.ThrowIfErrors();
+
+        var generated = result.GetGeneratedSources();
+        Assert.AreEqual(2, generated.Count);
+
+        TestHelper.VerifyIncrementalCaching<HKW.Mapper.SourceGenerator.Generator>(
+            sources,
+            trackedStepNames: ["MapTargetOutputs"],
+            additionalReferences: MapperReferences,
+            parseOptions: ParseOptions,
+            checkObjectGraphForRoslynTypes: true,
+            requireCachedOutputs: true
+        );
+    }
+
+    [TestMethod]
+    public void MapSourceAndConstructors_HitIncrementalCacheAndDoNotLeakRoslynObjects()
+    {
+        var sources = new[]
+        {
+            """
+                using System.Collections.Generic;
+                using HKW.Mapper;
+
+                namespace SampleApp;
+
+                public sealed class ExternalItemSource
+                {
+                    public int Value { get; set; }
+                }
+
+                public sealed class ExternalItemTarget
+                {
+                    public int Value { get; set; }
+                }
+
+                public sealed class ExternalHolderSource
+                {
+                    public List<ExternalItemSource> Items { get; set; } = [];
+                }
+
+                public sealed class ExternalHolderTarget(int seed)
+                {
+                    public ExternalHolderTarget() : this(0) { }
+                    public int Seed { get; } = seed;
+                    public List<ExternalItemTarget> Items { get; set; } = [];
+                }
+
+                [MapSource(typeof(ExternalItemSource), typeof(ExternalItemTarget))]
+                [MapSource(typeof(ExternalHolderSource), typeof(ExternalHolderTarget), Direction = MapDirections.To)]
+                [MapSourceConstructor(typeof(ExternalHolderSource), typeof(ExternalHolderTarget), typeof(int))]
+                public static partial class ExternalMappings;
+                """,
+        };
+
+        var result = TestHelper.RunGenerator<HKW.Mapper.SourceGenerator.Generator>(
+            sources,
+            additionalReferences: MapperReferences,
+            parseOptions: ParseOptions
+        );
+        result.ThrowIfErrors();
+
+        var generated = result.GetGeneratedSources();
+        Assert.AreEqual(2, generated.Count);
+
+        TestHelper.VerifyIncrementalCaching<HKW.Mapper.SourceGenerator.Generator>(
+            sources,
+            trackedStepNames: ["MapSourceOutputs"],
+            additionalReferences: MapperReferences,
+            parseOptions: ParseOptions,
+            checkObjectGraphForRoslynTypes: true,
+            requireCachedOutputs: true
+        );
+    }
+
+    [TestMethod]
+    public void MapConfigWithAsyncAndConverters_HitsIncrementalCacheAndSupportsValueTask()
+    {
+        var sources = new[]
+        {
+            """
+                using System.Threading.Tasks;
+                using HKW.Mapper;
+
+                namespace SampleApp;
+
+                [MapTarget(typeof(ConfigTarget), typeof(SampleConfig))]
+                public sealed class ConfigSource
+                {
+                    public int Number { get; set; }
+                    public string Ignored { get; set; } = string.Empty;
+                }
+
+                public sealed class ConfigTarget
+                {
+                    public string Text { get; set; } = string.Empty;
+                }
+
+                public sealed class SampleConfig : MapperConfigBase<ConfigSource, ConfigTarget>
+                {
+                    public SampleConfig(ConfigSource source, ConfigTarget target) : base(source, target) { }
+
+                    public string[] IgnoreProperties { get; } = [nameof(ConfigSource.Ignored)];
+
+                    public MapConfigMemberConverter<int, string> NumberConverter { get; } =
+                        new(
+                            nameof(ConfigSource.Number),
+                            nameof(ConfigTarget.Text),
+                            static (v, _) => v.ToString(),
+                            static (v, _) => int.Parse(v)
+                        );
+
+                    [MapToConfigAction(MapConfigActionMode.Start)]
+                    internal ValueTask StartAsync() => ValueTask.CompletedTask;
+                }
+                """,
+        };
+
+        var result = TestHelper.RunGenerator<HKW.Mapper.SourceGenerator.Generator>(
+            sources,
+            additionalReferences: MapperReferences,
+            parseOptions: ParseOptions
+        );
+        result.ThrowIfErrors();
+
+        var generated = result.GetGeneratedSources();
+        Assert.AreEqual(1, generated.Count);
+        var generatedCode = generated.Values.Single();
+        StringAssert.Contains(
+            generatedCode,
+            "public static async global::System.Threading.Tasks.Task<"
+        );
+        StringAssert.Contains(generatedCode, "MapToAsync(");
+        StringAssert.Contains(generatedCode, "await __config__.StartAsync();");
+
+        TestHelper.VerifyIncrementalCaching<HKW.Mapper.SourceGenerator.Generator>(
+            sources,
+            trackedStepNames: ["MapTargetOutputs"],
+            additionalReferences: MapperReferences,
+            parseOptions: ParseOptions,
+            checkObjectGraphForRoslynTypes: true,
+            requireCachedOutputs: true
+        );
+    }
+
+    [TestMethod]
+    public void RelevantEdit_RecomputesAndUpdatesGeneratedSource()
+    {
+        const string initialSource = """
+            using HKW.Mapper;
+
+            namespace SampleApp;
+
+            [MapTarget(typeof(Dto))]
+            public sealed class Entity
+            {
+                public int Id { get; set; }
+            }
+
+            public sealed class Dto
+            {
+                public int Id { get; set; }
+                public string Name { get; set; } = string.Empty;
+            }
+            """;
+
+        const string updatedSource = """
+            using HKW.Mapper;
+
+            namespace SampleApp;
+
+            [MapTarget(typeof(Dto))]
+            public sealed class Entity
+            {
+                public int Id { get; set; }
+                public string Name { get; set; } = string.Empty;
+            }
+
+            public sealed class Dto
+            {
+                public int Id { get; set; }
+                public string Name { get; set; } = string.Empty;
+            }
+            """;
+
+        var initialTree = CSharpSyntaxTree.ParseText(
+            initialSource,
+            ParseOptions,
+            path: "Entity.cs"
+        );
+        var compilation = TestHelper.CreateCompilation(
+            [initialTree],
+            "IncrementalEditTest",
+            additionalReferences: MapperReferences,
+            fixedAssemblyName: true
+        );
+
+        var firstRun = TestHelper.RunGeneratorFromCompilation<HKW.Mapper.SourceGenerator.Generator>(
+            compilation,
+            parseOptions: ParseOptions
+        );
+        firstRun.ThrowIfErrors();
+        var firstCode = firstRun.GetGeneratedSources().Values.Single();
+        Assert.IsFalse(firstCode.Contains("target.Name = source.Name;"));
+
+        var updatedTree = CSharpSyntaxTree.ParseText(
+            updatedSource,
+            ParseOptions,
+            path: "Entity.cs"
+        );
+        var updatedCompilation = compilation.ReplaceSyntaxTree(initialTree, updatedTree);
+        var driver = firstRun.Driver.RunGeneratorsAndUpdateCompilation(
+            updatedCompilation,
+            out var secondOutputCompilation,
+            out var diagnostics
+        );
+        Assert.IsFalse(diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.IsFalse(
+            secondOutputCompilation
+                .GetDiagnostics()
+                .Any(d => d.Severity == DiagnosticSeverity.Error)
+        );
+
+        var secondRunResult = driver.GetRunResult();
+        var secondCode = secondRunResult.GeneratedTrees.Single().GetText().ToString();
+        StringAssert.Contains(secondCode, "target.Name = source.Name;");
+    }
+
+    [TestMethod]
+    public void SafeHintName_AvoidsCaseCollisionBetweenSourceTypes()
+    {
+        var sources = new[]
+        {
+            """
+                using HKW.Mapper;
+
+                namespace SampleApp;
+
+                [MapTarget(typeof(TargetA))]
+                public sealed class Item
+                {
+                    public int Value { get; set; }
+                }
+
+                [MapTarget(typeof(TargetB))]
+                public sealed class item
+                {
+                    public int Value { get; set; }
+                }
+
+                public sealed class TargetA
+                {
+                    public int Value { get; set; }
+                }
+
+                public sealed class TargetB
+                {
+                    public int Value { get; set; }
+                }
+                """,
+        };
+
+        var result = TestHelper.RunGenerator<HKW.Mapper.SourceGenerator.Generator>(
+            sources,
+            additionalReferences: MapperReferences,
+            parseOptions: ParseOptions
+        );
+        result.ThrowIfErrors();
+
+        var generated = result.GetGeneratedSources();
+        Assert.AreEqual(2, generated.Count);
+        var distinctIgnoreCase = generated.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        Assert.AreEqual(2, distinctIgnoreCase);
+    }
+}

@@ -39,12 +39,11 @@ internal sealed class MemberPathResolver
         // 静态属性
         if (targetProperty.IsStatic)
         {
-            var diagnostic = Diagnostic.Create(
+            _context.ClassInfo.Diagnostics.Report(
                 Descriptors.TargetMemberIsStatic,
                 property.Locations[0],
                 targetProperty.AccessPath
             );
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return null;
         }
         if (property.IsField && IsMemberAccessible(property.Symbol) is false)
@@ -59,13 +58,11 @@ internal sealed class MemberPathResolver
         }
         if (property.IsField && direction.HasFlag(MapDirections.From) && property.IsReadOnly)
         {
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.FieldIsReadOnly,
-                    GetPropertyDiagnosticLocation(mapTarget, property),
-                    property.Name,
-                    nameof(MapDirections.From)
-                )
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.FieldIsReadOnly,
+                GetPropertyDiagnosticLocation(mapTarget, property),
+                property.Name,
+                nameof(MapDirections.From)
             );
             return null;
         }
@@ -75,13 +72,11 @@ internal sealed class MemberPathResolver
             && targetProperty.IsReadOnly
         )
         {
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.FieldIsReadOnly,
-                    property.Locations[0],
-                    targetProperty.AccessPath,
-                    nameof(MapDirections.To)
-                )
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.FieldIsReadOnly,
+                property.Locations[0],
+                targetProperty.AccessPath,
+                nameof(MapDirections.To)
             );
             return null;
         }
@@ -170,12 +165,10 @@ internal sealed class MemberPathResolver
             var segmentPath = string.Join(".", segments, 0, i + 1);
             if (member.IsStatic)
             {
-                _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                    Diagnostic.Create(
-                        Descriptors.SourcePathMemberIsStatic,
-                        annotatedMember.Locations[0],
-                        segmentPath
-                    )
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.SourcePathMemberIsStatic,
+                    annotatedMember.Locations[0],
+                    segmentPath
                 );
                 return null;
             }
@@ -195,13 +188,11 @@ internal sealed class MemberPathResolver
                     && (isLeaf || member.Type.IsValueType)
                 )
                 {
-                    _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                        Diagnostic.Create(
-                            Descriptors.FieldIsReadOnly,
-                            annotatedMember.Locations[0],
-                            segmentPath,
-                            nameof(MapDirections.From)
-                        )
+                    _context.ClassInfo.Diagnostics.Report(
+                        Descriptors.FieldIsReadOnly,
+                        annotatedMember.Locations[0],
+                        segmentPath,
+                        nameof(MapDirections.From)
                     );
                     return null;
                 }
@@ -239,13 +230,11 @@ internal sealed class MemberPathResolver
                     && (property.ReturnsByRef is false || property.ReturnsByRefReadonly)
                 )
                 {
-                    _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                        Diagnostic.Create(
-                            Descriptors.SourcePathValueTypeNotWritable,
-                            annotatedMember.Locations[0],
-                            segmentPath,
-                            sourcePath
-                        )
+                    _context.ClassInfo.Diagnostics.Report(
+                        Descriptors.SourcePathValueTypeNotWritable,
+                        annotatedMember.Locations[0],
+                        segmentPath,
+                        sourcePath
                     );
                     return null;
                 }
@@ -303,12 +292,10 @@ internal sealed class MemberPathResolver
             var segmentPath = string.Join(".", segments, 0, i + 1);
             if (member.IsStatic)
             {
-                _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                    Diagnostic.Create(
-                        Descriptors.TargetMemberIsStatic,
-                        sourceProperty.Locations[0],
-                        segmentPath
-                    )
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.TargetMemberIsStatic,
+                    sourceProperty.Locations[0],
+                    segmentPath
                 );
                 return null;
             }
@@ -327,13 +314,11 @@ internal sealed class MemberPathResolver
                     && member.IsReadOnly
                 )
                 {
-                    _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                        Diagnostic.Create(
-                            Descriptors.FieldIsReadOnly,
-                            sourceProperty.Locations[0],
-                            segmentPath,
-                            nameof(MapDirections.To)
-                        )
+                    _context.ClassInfo.Diagnostics.Report(
+                        Descriptors.FieldIsReadOnly,
+                        sourceProperty.Locations[0],
+                        segmentPath,
+                        nameof(MapDirections.To)
                     );
                     return null;
                 }
@@ -353,13 +338,11 @@ internal sealed class MemberPathResolver
                     && (property.ReturnsByRef is false || property.ReturnsByRefReadonly)
                 )
                 {
-                    _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                        Diagnostic.Create(
-                            Descriptors.TargetPathValueTypeNotWritable,
-                            sourceProperty.Locations[0],
-                            segmentPath,
-                            targetPath
-                        )
+                    _context.ClassInfo.Diagnostics.Report(
+                        Descriptors.TargetPathValueTypeNotWritable,
+                        sourceProperty.Locations[0],
+                        segmentPath,
+                        targetPath
                     );
                     return null;
                 }
@@ -380,26 +363,16 @@ internal sealed class MemberPathResolver
         if (containingType is not INamedTypeSymbol namedType)
             return null;
 
-        for (var type = namedType; type is not null; type = type.BaseType)
-        {
-            var property = type.GetMembers(name).OfType<IPropertySymbol>().FirstOrDefault();
-            if (property is not null)
-                return property;
-        }
+        var property = namedType.FindMemberIncludingBaseTypes<IPropertySymbol>(name);
+        if (property is not null)
+            return property;
 
         if (mapFields is false)
             return null;
 
-        for (var type = namedType; type is not null; type = type.BaseType)
-        {
-            var field = type.GetMembers(name)
-                .OfType<IFieldSymbol>()
-                .FirstOrDefault(x => x.IsImplicitlyDeclared is false);
-            if (field is not null)
-                return field;
-        }
-
-        return null;
+        return namedType
+            .FindMembersIncludingBaseTypes<IFieldSymbol>(name)
+            .FirstOrDefault(static x => x.IsImplicitlyDeclared is false);
     }
 
     private void ReportSourcePathNotFound(
@@ -408,12 +381,10 @@ internal sealed class MemberPathResolver
         string sourcePath
     )
     {
-        _context.ClassInfo.ProductionContext.ReportDiagnostic(
-            Diagnostic.Create(
-                Descriptors.SourcePathMemberDoesNotExist,
-                GetPropertyDiagnosticLocation(mapTarget, property),
-                mapTarget.SourceType.GetName() + "." + sourcePath
-            )
+        _context.ClassInfo.Diagnostics.Report(
+            Descriptors.SourcePathMemberDoesNotExist,
+            GetPropertyDiagnosticLocation(mapTarget, property),
+            mapTarget.SourceType.GetName() + "." + sourcePath
         );
     }
 
@@ -423,12 +394,10 @@ internal sealed class MemberPathResolver
         string targetPath
     )
     {
-        _context.ClassInfo.ProductionContext.ReportDiagnostic(
-            Diagnostic.Create(
-                Descriptors.TargetMemberDoesNotExist,
-                GetPropertyDiagnosticLocation(mapTarget, property),
-                mapTarget.TargetType.GetName() + "." + targetPath
-            )
+        _context.ClassInfo.Diagnostics.Report(
+            Descriptors.TargetMemberDoesNotExist,
+            GetPropertyDiagnosticLocation(mapTarget, property),
+            mapTarget.TargetType.GetName() + "." + targetPath
         );
     }
 
@@ -438,13 +407,11 @@ internal sealed class MemberPathResolver
         string accessor
     )
     {
-        _context.ClassInfo.ProductionContext.ReportDiagnostic(
-            Diagnostic.Create(
-                Descriptors.SourceMemberAccessorInaccessible,
-                GetPropertyDiagnosticLocation(mapTarget, property),
-                property.Name,
-                accessor
-            )
+        _context.ClassInfo.Diagnostics.Report(
+            Descriptors.SourceMemberAccessorInaccessible,
+            GetPropertyDiagnosticLocation(mapTarget, property),
+            property.Name,
+            accessor
         );
     }
 
@@ -454,13 +421,11 @@ internal sealed class MemberPathResolver
         string accessor
     )
     {
-        _context.ClassInfo.ProductionContext.ReportDiagnostic(
-            Diagnostic.Create(
-                Descriptors.TargetMemberAccessorInaccessible,
-                source.Locations[0],
-                target.AccessPath,
-                accessor
-            )
+        _context.ClassInfo.Diagnostics.Report(
+            Descriptors.TargetMemberAccessorInaccessible,
+            source.Locations[0],
+            target.AccessPath,
+            accessor
         );
     }
 

@@ -82,7 +82,7 @@ internal sealed class ConverterMappingProcessor
             || AreConverterTypesCompatible(converterTargetType, targetProperty.Type) is false
         )
         {
-            var diagnostic = Diagnostic.Create(
+            _context.ClassInfo.Diagnostics.Report(
                 Descriptors.ConverterGenericTypeMismatch,
                 data.Property.Locations[0],
                 converterType.TypeArguments[0].GetName(),
@@ -90,7 +90,6 @@ internal sealed class ConverterMappingProcessor
                 propertySymbol.Type.GetName(),
                 targetProperty.Type.GetName()
             );
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return false;
         }
         var convertName = $"{MapConfigInfo.ConfigName}.{data.Property.Name}";
@@ -135,14 +134,13 @@ internal sealed class ConverterMappingProcessor
         // 判断转换器是否实现转换器接口
         if (converterInterface is null)
         {
-            var diagnostic = Diagnostic.Create(
+            _context.ClassInfo.Diagnostics.Report(
                 Descriptors.ConverterDoesNotImplementIMapConverter,
                 attributeInfo.Data.ApplicationSyntaxReference!.SyntaxTree.GetLocation(
                     attributeInfo.Data.ApplicationSyntaxReference.Span
                 ),
                 targetProperty.ToString()
             );
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return false;
         }
         var converterSourceType = converterInterface.TypeArguments[0];
@@ -152,7 +150,7 @@ internal sealed class ConverterMappingProcessor
             || AreConverterTypesCompatible(converterTargetType, targetProperty.Type) is false
         )
         {
-            var diagnostic = Diagnostic.Create(
+            _context.ClassInfo.Diagnostics.Report(
                 Descriptors.ConverterGenericTypeMismatch,
                 attributeInfo.Data.ApplicationSyntaxReference!.SyntaxTree.GetLocation(
                     attributeInfo.Data.ApplicationSyntaxReference.Span
@@ -162,7 +160,6 @@ internal sealed class ConverterMappingProcessor
                 propertySymbol.Type.GetName(),
                 targetProperty.Type.GetName()
             );
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(diagnostic);
             return false;
         }
         _context.ClassInfo.AddConverters(converterType, out var fieldName);

@@ -30,7 +30,7 @@ internal static class MemberConditionBuilder
         contents.Add("}");
     }
 
-    private static string BuildExpression(
+    internal static string BuildExpression(
         MapMemberCondition condition,
         MapMemberInfo sourceMember,
         IReadOnlyList<MapMemberInfo> targetMembers

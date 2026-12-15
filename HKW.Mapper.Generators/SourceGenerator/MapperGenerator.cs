@@ -7,10 +7,11 @@ internal sealed class MapperGenerator
 {
     public static void Generate(
         ClassInfo classInfo,
-        IReadOnlyDictionary<INamedTypeSymbol, HashSet<MapTargetInfo>> mapTargetDic
+        IReadOnlyDictionary<INamedTypeSymbol, List<NestedElementTargetInfo>>? externalMapSources =
+            null
     )
     {
-        new MapperGenerator(classInfo, mapTargetDic).Execute();
+        new MapperGenerator(classInfo, externalMapSources).Execute();
     }
 
     private readonly MapperGenerationContext _context;
@@ -20,10 +21,10 @@ internal sealed class MapperGenerator
 
     private MapperGenerator(
         ClassInfo classInfo,
-        IReadOnlyDictionary<INamedTypeSymbol, HashSet<MapTargetInfo>> mapTargetDic
+        IReadOnlyDictionary<INamedTypeSymbol, List<NestedElementTargetInfo>>? externalMapSources
     )
     {
-        _context = new MapperGenerationContext(classInfo, mapTargetDic);
+        _context = new MapperGenerationContext(classInfo, externalMapSources);
         _actions = new MappingActionBuilder(_context);
         var converters = new ConverterMappingProcessor(_context);
         var resolver = new MemberPathResolver(_context);
@@ -144,14 +145,12 @@ internal sealed class MapperGenerator
         {
             if (reportedMembers.Add($"{memberKind}:{memberName}") is false)
                 continue;
-            _context.ClassInfo.ProductionContext.ReportDiagnostic(
-                Diagnostic.Create(
-                    Descriptors.IgnoredSourceMemberNotFound,
-                    location == Location.None ? mapTarget.MapTargetLocation : location,
-                    memberKind,
-                    memberName,
-                    mapTarget.TargetName
-                )
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.IgnoredSourceMemberNotFound,
+                location == Location.None ? mapTarget.MapTargetLocation : location,
+                memberKind,
+                memberName,
+                mapTarget.TargetName
             );
         }
     }
