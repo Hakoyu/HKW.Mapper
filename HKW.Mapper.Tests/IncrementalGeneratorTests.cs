@@ -1,9 +1,8 @@
-using HKW.Mapper;
 using HKW.SourceGeneratorUtils;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace HKW.MapperTest;
+namespace HKW.Mapper.Tests;
 
 [TestClass]
 public sealed class IncrementalGeneratorTests
@@ -21,10 +20,9 @@ public sealed class IncrementalGeneratorTests
     {
         var sources = new[]
         {
-            """
+            WithUsings(
+                """
                 using System.Collections.Generic;
-                using HKW.Mapper;
-
                 namespace SampleApp;
 
                 [MapTarget(typeof(ItemTarget))]
@@ -52,7 +50,8 @@ public sealed class IncrementalGeneratorTests
                     public int Count;
                     public List<ItemTarget> Items { get; set; } = [];
                 }
-                """,
+                """
+            ),
         };
 
         var result = TestHelper.RunGenerator<HKW.Mapper.SourceGenerator.Generator>(
@@ -80,10 +79,9 @@ public sealed class IncrementalGeneratorTests
     {
         var sources = new[]
         {
-            """
+            WithUsings(
+                """
                 using System.Collections.Generic;
-                using HKW.Mapper;
-
                 namespace SampleApp;
 
                 public sealed class ExternalItemSource
@@ -112,7 +110,8 @@ public sealed class IncrementalGeneratorTests
                 [MapSource(typeof(ExternalHolderSource), typeof(ExternalHolderTarget), Direction = MapDirections.To)]
                 [MapSourceConstructor(typeof(ExternalHolderSource), typeof(ExternalHolderTarget), typeof(int))]
                 public static partial class ExternalMappings;
-                """,
+                """
+            ),
         };
 
         var result = TestHelper.RunGenerator<HKW.Mapper.SourceGenerator.Generator>(
@@ -140,10 +139,9 @@ public sealed class IncrementalGeneratorTests
     {
         var sources = new[]
         {
-            """
+            WithUsings(
+                """
                 using System.Threading.Tasks;
-                using HKW.Mapper;
-
                 namespace SampleApp;
 
                 [MapTarget(typeof(ConfigTarget), typeof(SampleConfig))]
@@ -175,7 +173,8 @@ public sealed class IncrementalGeneratorTests
                     [MapToConfigAction(MapConfigActionMode.Start)]
                     internal ValueTask StartAsync() => ValueTask.CompletedTask;
                 }
-                """,
+                """
+            ),
         };
 
         var result = TestHelper.RunGenerator<HKW.Mapper.SourceGenerator.Generator>(
@@ -208,9 +207,8 @@ public sealed class IncrementalGeneratorTests
     [TestMethod]
     public void RelevantEdit_RecomputesAndUpdatesGeneratedSource()
     {
-        const string initialSource = """
-            using HKW.Mapper;
-
+        var initialSource = WithUsings(
+            """
             namespace SampleApp;
 
             [MapTarget(typeof(Dto))]
@@ -224,11 +222,11 @@ public sealed class IncrementalGeneratorTests
                 public int Id { get; set; }
                 public string Name { get; set; } = string.Empty;
             }
-            """;
+            """
+        );
 
-        const string updatedSource = """
-            using HKW.Mapper;
-
+        var updatedSource = WithUsings(
+            """
             namespace SampleApp;
 
             [MapTarget(typeof(Dto))]
@@ -243,7 +241,8 @@ public sealed class IncrementalGeneratorTests
                 public int Id { get; set; }
                 public string Name { get; set; } = string.Empty;
             }
-            """;
+            """
+        );
 
         var initialTree = CSharpSyntaxTree.ParseText(
             initialSource,
@@ -293,9 +292,8 @@ public sealed class IncrementalGeneratorTests
     {
         var sources = new[]
         {
-            """
-                using HKW.Mapper;
-
+            WithUsings(
+                """
                 namespace SampleApp;
 
                 [MapTarget(typeof(TargetA))]
@@ -319,7 +317,8 @@ public sealed class IncrementalGeneratorTests
                 {
                     public int Value { get; set; }
                 }
-                """,
+                """
+            ),
         };
 
         var result = TestHelper.RunGenerator<HKW.Mapper.SourceGenerator.Generator>(
@@ -334,4 +333,136 @@ public sealed class IncrementalGeneratorTests
         var distinctIgnoreCase = generated.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count();
         Assert.AreEqual(2, distinctIgnoreCase);
     }
+
+    [TestMethod]
+    public void MapTarget_OnLaterPartialDeclarationIsGenerated()
+    {
+        var source = WithUsings(
+            """
+            namespace SampleApp;
+
+            public sealed partial class Source
+            {
+                public int First { get; set; }
+            }
+
+            [MapTarget(typeof(Target))]
+            public sealed partial class Source
+            {
+                public int Second { get; set; }
+            }
+
+            public sealed class Target
+            {
+                public int First { get; set; }
+                public int Second { get; set; }
+            }
+            """
+        );
+
+        var result = TestHelper.RunGenerator<HKW.Mapper.SourceGenerator.Generator>(
+            [source],
+            additionalReferences: MapperReferences,
+            parseOptions: ParseOptions
+        );
+        result.ThrowIfErrors();
+        var generatedCode = result.GetGeneratedSources().Values.Single();
+        StringAssert.Contains(generatedCode, "target.First = source.First;");
+        StringAssert.Contains(generatedCode, "target.Second = source.Second;");
+    }
+
+    [TestMethod]
+    public void ExternalMapSourceEdit_InvalidatesDependentCollectionMapping()
+    {
+        var modelSource = WithUsings(
+            """
+            using System.Collections.Generic;
+            namespace SampleApp;
+
+            public sealed class ItemSource { public int Value { get; set; } }
+            public sealed class ItemTarget { public int Value { get; set; } }
+
+            [MapTarget(typeof(HolderTarget))]
+            public sealed class HolderSource
+            {
+                public List<ItemSource> Items { get; set; } = [];
+            }
+
+            public sealed class HolderTarget
+            {
+                public List<ItemTarget> Items { get; set; } = [];
+            }
+            """
+        );
+        var initialMapping = WithUsings(
+            """
+            namespace SampleApp;
+
+            [MapSource(
+                typeof(ItemSource),
+                typeof(ItemTarget),
+                Direction = MapDirections.To)]
+            public static partial class Mappings;
+            """
+        );
+        var updatedMapping = WithUsings(
+            """
+            namespace SampleApp;
+
+            [MapSource(
+                typeof(ItemSource),
+                typeof(ItemTarget),
+                Direction = MapDirections.Both)]
+            public static partial class Mappings;
+            """
+        );
+
+        var modelTree = CSharpSyntaxTree.ParseText(modelSource, ParseOptions, path: "Model.cs");
+        var mappingTree = CSharpSyntaxTree.ParseText(
+            initialMapping,
+            ParseOptions,
+            path: "Mappings.cs"
+        );
+        var compilation = TestHelper.CreateCompilation(
+            [modelTree, mappingTree],
+            "ExternalMapSourceIncrementalTest",
+            additionalReferences: MapperReferences,
+            fixedAssemblyName: true
+        );
+
+        var firstRun = TestHelper.RunGeneratorFromCompilation<HKW.Mapper.SourceGenerator.Generator>(
+            compilation,
+            parseOptions: ParseOptions
+        );
+        firstRun.ThrowIfErrors();
+        var initialHolderCode = firstRun
+            .GetGeneratedSources()
+            .Where(x => x.Key.Contains("HolderSource", StringComparison.Ordinal))
+            .Select(x => x.Value)
+            .Single();
+        Assert.IsFalse(initialHolderCode.Contains(".MapFrom("));
+
+        var updatedTree = CSharpSyntaxTree.ParseText(
+            updatedMapping,
+            ParseOptions,
+            path: "Mappings.cs"
+        );
+        var updatedCompilation = compilation.ReplaceSyntaxTree(mappingTree, updatedTree);
+        var driver = firstRun.Driver.RunGeneratorsAndUpdateCompilation(
+            updatedCompilation,
+            out var outputCompilation,
+            out var diagnostics
+        );
+        Assert.IsFalse(diagnostics.Any(x => x.Severity == DiagnosticSeverity.Error));
+        Assert.IsFalse(
+            outputCompilation.GetDiagnostics().Any(x => x.Severity == DiagnosticSeverity.Error)
+        );
+        var updatedHolderCode = driver
+            .GetRunResult()
+            .GeneratedTrees.Select(x => x.GetText().ToString())
+            .Single(x => x.Contains("HolderSourceMapExtensions"));
+        StringAssert.Contains(updatedHolderCode, ".MapFrom(");
+    }
+
+    private static string WithUsings(string source) => "using HKW.Mapper;\n" + source;
 }

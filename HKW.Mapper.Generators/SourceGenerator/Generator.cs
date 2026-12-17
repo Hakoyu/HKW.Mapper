@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using HKW.SourceGeneratorUtils;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -14,6 +15,10 @@ public partial class Generator : IIncrementalGenerator
 {
     internal static GeneratorContext GeneratorContext { get; } =
         GeneratorContext.ForType<Generator>();
+    private static readonly ConditionalWeakTable<
+        Compilation,
+        Dictionary<string, List<NestedElementTargetInfo>>
+    > ExternalMapSourcesCache = new();
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -37,8 +42,10 @@ public partial class Generator : IIncrementalGenerator
             .SyntaxProvider.ForAttributeWithMetadataName(
                 TypeFullNames.MapTargetAttributeFullName,
                 static (node, _) => node is TypeDeclarationSyntax,
-                static (attributeContext, _) => ExtractMapTarget(attributeContext)
+                static (attributeContext, _) => CreateAttributeCandidate(attributeContext)
             )
+            .Combine(context.CompilationProvider)
+            .Select(static (pair, _) => ExtractMapTarget(pair.Left, pair.Right))
             .Where(static output => output.HasValue)
             .Select(static (output, _) => output!.Value)
             .WithTrackingName("MapTargetOutputs");
@@ -47,26 +54,20 @@ public partial class Generator : IIncrementalGenerator
             .SyntaxProvider.ForAttributeWithMetadataName(
                 TypeFullNames.MapSourceAttributeFullName,
                 static (node, _) => node is TypeDeclarationSyntax,
-                static (attributeContext, _) => ExtractMapSource(attributeContext)
+                static (attributeContext, _) => CreateAttributeCandidate(attributeContext)
             )
+            .Combine(context.CompilationProvider)
+            .Select(static (pair, _) => ExtractMapSource(pair.Left, pair.Right))
             .Where(static output => output.HasValue)
             .Select(static (output, _) => output!.Value)
             .WithTrackingName("MapSourceOutputs");
 
-        context.RegisterSourceOutput(
-            mapTargetOutputs
-                .Collect()
-                .Select(static (items, _) => DeduplicateOutputs(items))
-                .SelectMany(static (items, _) => items.Array),
-            static (spc, output) => EmitCandidateOutput(spc, output)
+        context.RegisterSourceOutput(mapTargetOutputs, static (spc, output) =>
+            EmitCandidateOutput(spc, output)
         );
 
-        context.RegisterSourceOutput(
-            mapSourceOutputs
-                .Collect()
-                .Select(static (items, _) => DeduplicateOutputs(items))
-                .SelectMany(static (items, _) => items.Array),
-            static (spc, output) => EmitCandidateOutput(spc, output)
+        context.RegisterSourceOutput(mapSourceOutputs, static (spc, output) =>
+            EmitCandidateOutput(spc, output)
         );
     }
 
@@ -82,34 +83,48 @@ public partial class Generator : IIncrementalGenerator
             spc.AddSource(output.Files[i].HintName, output.Files[i].SourceText);
     }
 
-    private static EquatableArray<GeneratedCandidateOutput> DeduplicateOutputs(
-        ImmutableArray<GeneratedCandidateOutput> items
+    private static AttributeCandidate CreateAttributeCandidate(
+        GeneratorAttributeSyntaxContext attributeContext
+    ) =>
+        new(
+            attributeContext.TargetNode.SyntaxTree.FilePath,
+            attributeContext.TargetNode.SyntaxTree.GetText().ToString(),
+            attributeContext.TargetNode.Span
+        );
+
+    private static bool TryResolveAttributeCandidate(
+        Compilation compilation,
+        AttributeCandidate candidate,
+        out INamedTypeSymbol symbol,
+        out TypeDeclarationSyntax syntax
     )
     {
-        if (items.IsDefaultOrEmpty)
-            return EquatableArray<GeneratedCandidateOutput>.Empty;
-
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var unique = new List<GeneratedCandidateOutput>(items.Length);
-        for (var i = 0; i < items.Length; i++)
-        {
-            if (seen.Add(items[i].DeduplicationKey))
-                unique.Add(items[i]);
-        }
-        return new EquatableArray<GeneratedCandidateOutput>(unique);
+        symbol = null!;
+        syntax = null!;
+        var tree = compilation.SyntaxTrees.FirstOrDefault(x =>
+            x.FilePath == candidate.FilePath && x.GetText().ToString() == candidate.SourceText
+        );
+        if (tree?.GetRoot().FindNode(candidate.Span) is not TypeDeclarationSyntax foundSyntax)
+            return false;
+        var semanticModel = compilation.GetSemanticModel(tree);
+        if (semanticModel.GetDeclaredSymbol(foundSyntax) is not INamedTypeSymbol foundSymbol)
+            return false;
+        symbol = foundSymbol;
+        syntax = foundSyntax;
+        return true;
     }
 
     private static GeneratedCandidateOutput? ExtractMapTarget(
-        GeneratorAttributeSyntaxContext attributeContext
+        AttributeCandidate candidate,
+        Compilation compilation
     )
     {
         if (
-            attributeContext.TargetSymbol is not INamedTypeSymbol symbol
-            || attributeContext.TargetNode is not TypeDeclarationSyntax syntax
+            TryResolveAttributeCandidate(compilation, candidate, out var symbol, out var syntax)
+            is false
         )
             return null;
 
-        var compilation = attributeContext.SemanticModel.Compilation;
         var mapTargetAttrSymbol = compilation.GetTypeByMetadataName(
             TypeFullNames.MapTargetAttributeFullName
         );
@@ -124,10 +139,41 @@ public partial class Generator : IIncrementalGenerator
             .ToList();
         if (attributes.Count == 0)
             return null;
+        if (IsPrimaryAttributeDeclaration(symbol, syntax, attributes) is false)
+            return null;
 
         var diagnostics = new DiagnosticBag();
+        if (symbol.IsAccessibleFromCurrentAssembly(compilation) is false)
+        {
+            diagnostics.Report(
+                Descriptors.MappedSourceTypeInaccessible,
+                attributes[0].GetSafeLocation(symbol.GetSafeLocation()),
+                symbol.GetName()
+            );
+            return new GeneratedCandidateOutput(
+                DeduplicationKey: $"MapTarget:{symbol.GetGlobalFullName(includeNullability: false)}",
+                Files: EquatableArray<GeneratedFileOutput>.Empty,
+                Diagnostics: diagnostics.ToEquatableArray()
+            );
+        }
+        if (symbol.TypeParameters.Length > 0 || symbol.ContainingType?.TypeParameters.Length > 0)
+        {
+            foreach (var attribute in attributes)
+            {
+                diagnostics.Report(
+                    Descriptors.GenericMapTargetNotSupported,
+                    attribute.GetSafeLocation(symbol.GetSafeLocation()),
+                    symbol.GetName()
+                );
+            }
+            return new GeneratedCandidateOutput(
+                DeduplicationKey: $"MapTarget:{symbol.GetGlobalFullName(includeNullability: false)}",
+                Files: EquatableArray<GeneratedFileOutput>.Empty,
+                Diagnostics: diagnostics.ToEquatableArray()
+            );
+        }
         var classInfo = new ClassInfo(diagnostics, compilation, syntax, symbol, attributes);
-        var externalMapSources = CollectExternalMapSources(compilation);
+        var externalMapSources = GetExternalMapSources(compilation);
         MapperGenerator.Generate(classInfo, externalMapSources);
         var file = ClassSourceWriter.Build(classInfo);
 
@@ -139,16 +185,21 @@ public partial class Generator : IIncrementalGenerator
     }
 
     private static GeneratedCandidateOutput? ExtractMapSource(
-        GeneratorAttributeSyntaxContext attributeContext
+        AttributeCandidate candidate,
+        Compilation compilation
     )
     {
         if (
-            attributeContext.TargetSymbol is not INamedTypeSymbol containerSymbol
-            || attributeContext.TargetNode is not TypeDeclarationSyntax containerSyntax
+            TryResolveAttributeCandidate(
+                compilation,
+                candidate,
+                out var containerSymbol,
+                out var containerSyntax
+            )
+            is false
         )
             return null;
 
-        var compilation = attributeContext.SemanticModel.Compilation;
         var mapSourceAttrSymbol = compilation.GetTypeByMetadataName(
             TypeFullNames.MapSourceAttributeFullName
         );
@@ -166,6 +217,8 @@ public partial class Generator : IIncrementalGenerator
             .ToList();
         if (attributes.Count == 0)
             return null;
+        if (IsPrimaryAttributeDeclaration(containerSymbol, containerSyntax, attributes) is false)
+            return null;
 
         var deduplicationKey =
             $"MapSource:{containerSymbol.GetGlobalFullName(includeNullability: false)}";
@@ -182,7 +235,7 @@ public partial class Generator : IIncrementalGenerator
             );
         }
 
-        var externalMapSources = CollectExternalMapSources(compilation);
+        var externalMapSources = GetExternalMapSources(compilation);
         var files = new List<GeneratedFileOutput>();
 
         foreach (
@@ -191,6 +244,18 @@ public partial class Generator : IIncrementalGenerator
         {
             if (sourceGroup.Key is not INamedTypeSymbol sourceType)
                 continue;
+            if (compilation.IsSymbolAccessibleWithin(sourceType, containerSymbol) is false)
+            {
+                foreach (var attribute in sourceGroup)
+                {
+                    diagnostics.Report(
+                        Descriptors.MappedSourceTypeInaccessible,
+                        attribute.GetSafeLocation(),
+                        sourceType.GetName()
+                    );
+                }
+                continue;
+            }
 
             // 先收集源类型自身 [MapTarget] 已声明的目标名, 用于检测 MAP0048 同名冲突
             var declaredNames = new HashSet<string>(StringComparer.Ordinal);
@@ -249,83 +314,78 @@ public partial class Generator : IIncrementalGenerator
         );
     }
 
-    /// <summary>
-    /// 扫描当前编译中的有效 [MapSource] 外部容器, 供嵌套集合元素映射查找
-    /// </summary>
-    private static Dictionary<
-        INamedTypeSymbol,
-        List<NestedElementTargetInfo>
-    > CollectExternalMapSources(Compilation compilation)
+    private static IReadOnlyDictionary<string, List<NestedElementTargetInfo>> GetExternalMapSources(
+        Compilation compilation
+    ) => ExternalMapSourcesCache.GetValue(compilation, BuildExternalMapSources);
+
+    private static Dictionary<string, List<NestedElementTargetInfo>> BuildExternalMapSources(
+        Compilation compilation
+    )
     {
-        var result = new Dictionary<INamedTypeSymbol, List<NestedElementTargetInfo>>(
-            SymbolEqualityComparer.Default
-        );
         var mapSourceAttrSymbol = compilation.GetTypeByMetadataName(
             TypeFullNames.MapSourceAttributeFullName
         );
-        if (mapSourceAttrSymbol is null)
-            return result;
-
-        CollectExternalMapSourcesInNamespace(
-            compilation,
-            compilation.Assembly.GlobalNamespace,
-            mapSourceAttrSymbol,
-            result
-        );
+        var result = new Dictionary<string, List<NestedElementTargetInfo>>(StringComparer.Ordinal);
+        if (mapSourceAttrSymbol is not null)
+        {
+            CollectExternalMapSources(
+                compilation,
+                compilation.Assembly.GlobalNamespace,
+                mapSourceAttrSymbol,
+                result
+            );
+        }
         return result;
     }
 
-    private static void CollectExternalMapSourcesInNamespace(
+    private static void CollectExternalMapSources(
         Compilation compilation,
         INamespaceSymbol namespaceSymbol,
         INamedTypeSymbol mapSourceAttrSymbol,
-        Dictionary<INamedTypeSymbol, List<NestedElementTargetInfo>> result
+        Dictionary<string, List<NestedElementTargetInfo>> result
     )
     {
-        foreach (var type in namespaceSymbol.GetTypeMembers())
+        foreach (var containerSymbol in namespaceSymbol.GetTypeMembers())
         {
             if (
-                type.TypeKind != TypeKind.Class
-                || type.IsStatic is false
-                || type.TypeParameters.Length > 0
+                containerSymbol.TypeKind != TypeKind.Class
+                || containerSymbol.IsStatic is false
+                || containerSymbol.TypeParameters.Length > 0
             )
                 continue;
 
-            var extensionClass = type.GetGlobalFullName(includeNullability: false);
-            foreach (var attribute in type.GetAttributes())
+            var extensionClass = containerSymbol.GetGlobalFullName(includeNullability: false);
+            foreach (var attribute in containerSymbol.GetAttributes())
             {
-                if (attribute.AttributeClass.SymbolEquals(mapSourceAttrSymbol) is false)
-                    continue;
-                var info = attribute.GetInfo();
                 if (
-                    info is null
+                    attribute.AttributeClass.SymbolEquals(mapSourceAttrSymbol) is false
+                    || attribute.GetInfo() is not { } info
                     || GetSourceType(attribute) is not INamedTypeSymbol sourceType
                     || info.TryGetParam<INamedTypeSymbol>("TargetType", out var targetType) is false
                 )
                     continue;
 
-                if (result.TryGetValue(sourceType, out var list) is false)
+                var sourceKey = sourceType.GetGlobalFullName(includeNullability: false);
+                if (result.TryGetValue(sourceKey, out var targets) is false)
                 {
-                    list = new List<NestedElementTargetInfo>();
-                    result[sourceType] = list;
+                    targets = new List<NestedElementTargetInfo>();
+                    result.Add(sourceKey, targets);
                 }
-                list.Add(
+                targets.Add(
                     CollectionMappingProcessor.BuildNestedTargetInfo(
                         compilation,
                         sourceType,
                         targetType,
                         info,
                         extensionClass,
-                        type
+                        containerSymbol
                     )
                 );
             }
         }
 
-        foreach (var childNs in namespaceSymbol.GetNamespaceMembers())
-        {
-            CollectExternalMapSourcesInNamespace(compilation, childNs, mapSourceAttrSymbol, result);
-        }
+        foreach (var childNamespace in namespaceSymbol.GetNamespaceMembers())
+            CollectExternalMapSources(compilation, childNamespace, mapSourceAttrSymbol, result);
     }
 
     private static EquatableArray<DiagnosticInfo> ExtractMapSourceConstructorDiagnostics(
@@ -428,6 +488,26 @@ public partial class Generator : IIncrementalGenerator
         return string.IsNullOrWhiteSpace(explicitName)
             ? targetType?.Name ?? string.Empty
             : explicitName!;
+    }
+
+    private static bool IsPrimaryAttributeDeclaration(
+        INamedTypeSymbol symbol,
+        TypeDeclarationSyntax syntax,
+        IReadOnlyCollection<AttributeData> attributes
+    )
+    {
+        foreach (var declaration in symbol.DeclaringSyntaxReferences)
+        {
+            var hasAttribute = attributes.Any(attribute =>
+                attribute.ApplicationSyntaxReference is { } reference
+                && reference.SyntaxTree == declaration.SyntaxTree
+                && declaration.Span.Contains(reference.Span)
+            );
+            if (hasAttribute is false)
+                continue;
+            return declaration.SyntaxTree == syntax.SyntaxTree && declaration.Span == syntax.Span;
+        }
+        return false;
     }
 
     private static Location GetLocation(AttributeData attribute) =>

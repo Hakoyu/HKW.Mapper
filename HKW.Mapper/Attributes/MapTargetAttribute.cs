@@ -25,7 +25,6 @@ public sealed class MapTargetAttribute : Attribute
     public MapTargetAttribute(Type TargetType)
     {
         this.TargetType = TargetType;
-        this.Direction = Direction;
     }
 
     /// <inheritdoc/>
@@ -35,7 +34,6 @@ public sealed class MapTargetAttribute : Attribute
     {
         this.TargetType = TargetType;
         this.Config = Config;
-        this.Direction = Direction;
     }
 
     /// <summary>

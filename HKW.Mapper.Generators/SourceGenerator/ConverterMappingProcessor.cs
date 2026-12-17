@@ -84,7 +84,7 @@ internal sealed class ConverterMappingProcessor
         {
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.ConverterGenericTypeMismatch,
-                data.Property.Locations[0],
+                data.Property.GetSafeLocation(mapTarget.MapTargetLocation),
                 converterType.TypeArguments[0].GetName(),
                 converterType.TypeArguments[1].GetName(),
                 propertySymbol.Type.GetName(),
@@ -92,9 +92,10 @@ internal sealed class ConverterMappingProcessor
             );
             return false;
         }
-        var convertName = $"{MapConfigInfo.ConfigName}.{data.Property.Name}";
+        var convertName =
+            $"{MapConfigInfo.ConfigName}.{GeneratorExtensions.EscapeIdentifier(data.Property.Name)}";
         var sourceValue = ConvertExpression(
-            $"{MapTargetInfo.SourceParamName}.{propertySymbol.AccessPath}",
+            $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath}",
             propertySymbol.Type,
             converterSourceType
         );
@@ -102,16 +103,16 @@ internal sealed class ConverterMappingProcessor
             $"new global::HKW.Mapper.MapConvertArgs({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName}, \"{propertySymbol.AccessPath}\", \"{targetProperty.AccessPath}\")";
         var convertedTargetValue = $"{convertName}.Convert({sourceValue}, {convertArgs})";
         var targetValue = ConvertExpression(
-            $"{MapTargetInfo.TargetParamName}.{targetProperty.AccessPath}",
+            $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}",
             targetProperty.Type,
             converterTargetType
         );
         var convertedSourceValue = $"{convertName}.ConvertBack({targetValue}, {convertArgs})";
         mapTarget.MapToMethod.Contents.Add(
-            $"{MapTargetInfo.TargetParamName}.{targetProperty.AccessPath} = {ConvertExpression(convertedTargetValue, converterTargetType, targetProperty.Type)};"
+            $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath} = {ConvertExpression(convertedTargetValue, converterTargetType, targetProperty.Type)};"
         );
         mapTarget.MapFromMethod.Contents.Add(
-            $"{MapTargetInfo.SourceParamName}.{propertySymbol.AccessPath} = {ConvertExpression(convertedSourceValue, converterSourceType, propertySymbol.Type)};"
+            $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath} = {ConvertExpression(convertedSourceValue, converterSourceType, propertySymbol.Type)};"
         );
         return true;
     }
@@ -130,18 +131,31 @@ internal sealed class ConverterMappingProcessor
         )
             return false;
 
+        var attrLocation = attributeInfo.Data.GetSafeLocation(
+            propertySymbol.GetSafeLocation(mapTarget.MapTargetLocation)
+        );
         var converterInterface = converterType.GetInterface(TypeFullNames.MapConverterInterface);
         // 判断转换器是否实现转换器接口
         if (converterInterface is null)
         {
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.ConverterDoesNotImplementIMapConverter,
-                attributeInfo.Data.ApplicationSyntaxReference!.SyntaxTree.GetLocation(
-                    attributeInfo.Data.ApplicationSyntaxReference.Span
-                ),
+                attrLocation,
                 targetProperty.ToString()
             );
             return false;
+        }
+        if (
+            converterType.IsInstantiableWithParameterlessConstructor(_context.ClassInfo.Compilation)
+            is false
+        )
+        {
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.ConverterNotInstantiable,
+                attrLocation,
+                converterType.GetName()
+            );
+            return true;
         }
         var converterSourceType = converterInterface.TypeArguments[0];
         var converterTargetType = converterInterface.TypeArguments[1];
@@ -152,9 +166,7 @@ internal sealed class ConverterMappingProcessor
         {
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.ConverterGenericTypeMismatch,
-                attributeInfo.Data.ApplicationSyntaxReference!.SyntaxTree.GetLocation(
-                    attributeInfo.Data.ApplicationSyntaxReference.Span
-                ),
+                attrLocation,
                 converterInterface.TypeArguments[0].GetName(),
                 converterInterface.TypeArguments[1].GetName(),
                 propertySymbol.Type.GetName(),
@@ -164,7 +176,7 @@ internal sealed class ConverterMappingProcessor
         }
         _context.ClassInfo.AddConverters(converterType, out var fieldName);
         var sourceValue = ConvertExpression(
-            $"{MapTargetInfo.SourceParamName}.{propertySymbol.AccessPath}",
+            $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath}",
             propertySymbol.Type,
             converterSourceType
         );
@@ -172,16 +184,16 @@ internal sealed class ConverterMappingProcessor
             $"new global::HKW.Mapper.MapConvertArgs({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName}, \"{propertySymbol.AccessPath}\", \"{targetProperty.AccessPath}\")";
         var convertedTargetValue = $"{fieldName}.Convert({sourceValue}, {convertArgs})";
         var targetValue = ConvertExpression(
-            $"{MapTargetInfo.TargetParamName}.{targetProperty.AccessPath}",
+            $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}",
             targetProperty.Type,
             converterTargetType
         );
         var convertedSourceValue = $"{fieldName}.ConvertBack({targetValue}, {convertArgs})";
         mapTarget.MapToMethod.Contents.Add(
-            $"{MapTargetInfo.TargetParamName}.{targetProperty.AccessPath} = {ConvertExpression(convertedTargetValue, converterTargetType, targetProperty.Type)};"
+            $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath} = {ConvertExpression(convertedTargetValue, converterTargetType, targetProperty.Type)};"
         );
         mapTarget.MapFromMethod.Contents.Add(
-            $"{MapTargetInfo.SourceParamName}.{propertySymbol.AccessPath} = {ConvertExpression(convertedSourceValue, converterSourceType, propertySymbol.Type)};"
+            $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath} = {ConvertExpression(convertedSourceValue, converterSourceType, propertySymbol.Type)};"
         );
         return true;
     }

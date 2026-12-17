@@ -1,8 +1,6 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
-using HKW.Mapper;
-
-namespace HKW.MapperTest;
+namespace HKW.Mapper.Tests;
 
 [TestClass]
 public sealed class ConstructorAndImmutableTests

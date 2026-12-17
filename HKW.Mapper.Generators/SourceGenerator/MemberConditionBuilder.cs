@@ -25,6 +25,8 @@ internal static class MemberConditionBuilder
             return;
 
         var expression = BuildExpression(condition, sourceMember, targetMembers);
+        for (var i = contentStart; i < contents.Count; i++)
+            contents[i] = "    " + contents[i];
         contents.Insert(contentStart, $"if ({expression})");
         contents.Insert(contentStart + 1, "{");
         contents.Add("}");
@@ -55,7 +57,7 @@ internal static class MemberConditionBuilder
 
     private static string BuildIsNullOrDefault(string parameterName, MapMemberInfo member)
     {
-        var expression = $"{parameterName}.{member.AccessPath}";
+        var expression = $"{parameterName}.{member.EscapedAccessPath}";
         if (member.Type.IsReferenceType)
             return $"{expression} is null";
 

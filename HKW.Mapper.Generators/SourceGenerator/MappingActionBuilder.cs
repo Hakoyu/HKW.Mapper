@@ -28,10 +28,9 @@ internal sealed class MappingActionBuilder
         var effectiveDirection = mapTarget.Direction & memberDirection;
         if (effectiveDirection == 0 && attributeData is not null)
         {
-            var syntaxReference = attributeData.ApplicationSyntaxReference!;
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.MemberDirectionConflictsWithMapTarget,
-                syntaxReference.SyntaxTree.GetLocation(syntaxReference.Span),
+                attributeData.GetSafeLocation(mapTarget.MapTargetLocation),
                 memberDirection,
                 mapTarget.Direction
             );
@@ -62,7 +61,8 @@ internal sealed class MappingActionBuilder
         MapTargetInfo mapTarget,
         MapMemberInfo targetMember,
         MapMemberInfo sourceMember,
-        int contentStart
+        int contentStart,
+        bool hasLifecycleActions
     )
     {
         if (targetMember.IsInitOnly is false && targetMember.IsRequired is false)
@@ -71,20 +71,20 @@ internal sealed class MappingActionBuilder
         var addedCount = mapTarget.MapToMethod.Contents.Count - contentStart;
         if (addedCount <= 0)
             return;
-        if (targetMember.AccessPath.IndexOf('.') >= 0)
+        if (targetMember.AccessPath.IndexOf('.') >= 0 || hasLifecycleActions)
         {
             if (targetMember.IsInitOnly)
             {
                 mapTarget.MapToMethod.Contents.RemoveRange(contentStart, addedCount);
                 _context.ClassInfo.Diagnostics.Report(
                     Descriptors.InitTargetMemberCannotBeCreated,
-                    sourceMember.Locations[0],
+                    sourceMember.GetSafeLocation(mapTarget.MapTargetLocation),
                     targetMember.AccessPath
                 );
             }
             return;
         }
-        var prefix = $"{MapTargetInfo.TargetParamName}.{targetMember.AccessPath} = ";
+        var prefix = $"{MapTargetInfo.TargetParamName}.{targetMember.EscapedAccessPath} = ";
         var assignments = mapTarget
             .MapToMethod.Contents.Skip(contentStart)
             .Where(x =>
@@ -94,11 +94,15 @@ internal sealed class MappingActionBuilder
             .ToArray();
         if (targetMember.IsInitOnly)
             mapTarget.MapToMethod.Contents.RemoveRange(contentStart, addedCount);
-        if (assignments.Length == 1)
+        if (assignments.Length == 1 && addedCount == 1)
         {
             mapTarget.CreationInitializers[targetMember.Name] = assignments[0]
                 .Substring(prefix.Length)
                 .TrimEnd(';');
+            if (targetMember.IsInitOnly is false && targetMember.IsRequired)
+            {
+                mapTarget.CreationRequiredSettableMembers.Add(targetMember.Name);
+            }
             return;
         }
 
@@ -106,7 +110,7 @@ internal sealed class MappingActionBuilder
         {
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.InitTargetMemberCannotBeCreated,
-                sourceMember.Locations[0],
+                sourceMember.GetSafeLocation(mapTarget.MapTargetLocation),
                 targetMember.AccessPath
             );
         }
@@ -126,7 +130,7 @@ internal sealed class MappingActionBuilder
             mapTarget.MapFromMethod.Contents.RemoveRange(contentStart, count);
         _context.ClassInfo.Diagnostics.Report(
             Descriptors.InitOnlySourceMemberCannotMapFrom,
-            sourceMember.Locations[0],
+            sourceMember.GetSafeLocation(mapTarget.MapTargetLocation),
             sourceMember.AccessPath
         );
     }
@@ -150,8 +154,8 @@ internal sealed class MappingActionBuilder
             {
                 _context.ClassInfo.Diagnostics.Report(
                     Descriptors.MemberMappingTargetNotFound,
-                    attribute.ApplicationSyntaxReference!.SyntaxTree.GetLocation(
-                        attribute.ApplicationSyntaxReference.Span
+                    attribute.GetSafeLocation(
+                        propertySymbol.GetSafeLocation(mapTarget.MapTargetLocation)
                     ),
                     targetName
                 );
@@ -162,7 +166,7 @@ internal sealed class MappingActionBuilder
 
         _context.ClassInfo.Diagnostics.Report(
             Descriptors.MemberMappingTargetAmbiguous,
-            propertySymbol.Locations[0],
+            propertySymbol.GetSafeLocation(mapTarget.MapTargetLocation),
             propertySymbol.Name
         );
         return null;
@@ -176,12 +180,14 @@ internal sealed class MappingActionBuilder
             : target.Value as string ?? string.Empty;
     }
 
-    internal void ReportConfigConverterOverridesAttribute(AttributeData attribute)
+    internal void ReportConfigConverterOverridesAttribute(
+        AttributeData attribute,
+        Location? fallback = null
+    )
     {
-        var syntaxReference = attribute.ApplicationSyntaxReference!;
         _context.ClassInfo.Diagnostics.Report(
             Descriptors.MapConfigConverterOverridesAttribute,
-            syntaxReference.SyntaxTree.GetLocation(syntaxReference.Span)
+            attribute.GetSafeLocation(fallback)
         );
     }
 
@@ -201,7 +207,21 @@ internal sealed class MappingActionBuilder
         return targetName;
     }
 
-    internal void TryReplacePropertyAction(MapTargetInfo mapTarget, MapMemberInfo propertySymbol)
+    internal bool HasToLifecycleActions(MapTargetInfo mapTarget, MapMemberInfo propertySymbol)
+    {
+        if (mapTarget.ConfigInfo is null)
+            return false;
+        return mapTarget.ConfigInfo.MapTo.BeforePropertyActions.ContainsKey(propertySymbol.Name)
+            || mapTarget.ConfigInfo.MapTo.AfterPropertyActions.ContainsKey(propertySymbol.Name)
+            || mapTarget.ConfigInfo.MapTo.ReplacePropertyActions.ContainsKey(propertySymbol.Name);
+    }
+
+    internal void TryReplacePropertyAction(
+        MapTargetInfo mapTarget,
+        MapMemberInfo propertySymbol,
+        int mapToContentStart,
+        int mapFromContentStart
+    )
     {
         if (mapTarget.ConfigInfo is null)
             return;
@@ -212,7 +232,13 @@ internal sealed class MappingActionBuilder
             )
         )
         {
-            mapTarget.MapToMethod.Contents.RemoveAt(mapTarget.MapToMethod.Contents.Count - 1);
+            if (mapTarget.MapToMethod.Contents.Count > mapToContentStart)
+            {
+                mapTarget.MapToMethod.Contents.RemoveRange(
+                    mapToContentStart,
+                    mapTarget.MapToMethod.Contents.Count - mapToContentStart
+                );
+            }
             mapTarget.MapToMethod.Contents.Add($"// Replace {propertySymbol.Name}");
             mapTarget.MapToMethod.Contents.Add(
                 mapToMethod.BuildInvocationStatement(MapConfigInfo.ConfigName)
@@ -226,7 +252,13 @@ internal sealed class MappingActionBuilder
             )
         )
         {
-            mapTarget.MapFromMethod.Contents.RemoveAt(mapTarget.MapFromMethod.Contents.Count - 1);
+            if (mapTarget.MapFromMethod.Contents.Count > mapFromContentStart)
+            {
+                mapTarget.MapFromMethod.Contents.RemoveRange(
+                    mapFromContentStart,
+                    mapTarget.MapFromMethod.Contents.Count - mapFromContentStart
+                );
+            }
             mapTarget.MapFromMethod.Contents.Add($"// Replace {propertySymbol.Name}");
             mapTarget.MapFromMethod.Contents.Add(
                 mapFromMethod.BuildInvocationStatement(MapConfigInfo.ConfigName)
@@ -358,7 +390,7 @@ internal sealed class MappingActionBuilder
             {
                 _context.ClassInfo.Diagnostics.Report(
                     Descriptors.DuplicateMapTargetMember,
-                    sourceProperty.Locations[0],
+                    sourceProperty.GetSafeLocation(mapTarget.MapTargetLocation),
                     conflictingMapping.Source.Name,
                     sourceProperty.Name,
                     targetProperty.AccessPath

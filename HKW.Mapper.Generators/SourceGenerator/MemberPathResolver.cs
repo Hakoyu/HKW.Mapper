@@ -41,7 +41,7 @@ internal sealed class MemberPathResolver
         {
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.TargetMemberIsStatic,
-                property.Locations[0],
+                GetPropertyDiagnosticLocation(mapTarget, property),
                 targetProperty.AccessPath
             );
             return null;
@@ -53,7 +53,7 @@ internal sealed class MemberPathResolver
         }
         if (targetProperty.IsField && IsMemberAccessible(targetProperty.Symbol) is false)
         {
-            ReportTargetAccessorDiagnostic(property, targetProperty, "field");
+            ReportTargetAccessorDiagnostic(mapTarget, property, targetProperty, "field");
             return null;
         }
         if (property.IsField && direction.HasFlag(MapDirections.From) && property.IsReadOnly)
@@ -74,7 +74,7 @@ internal sealed class MemberPathResolver
         {
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.FieldIsReadOnly,
-                property.Locations[0],
+                GetPropertyDiagnosticLocation(mapTarget, property),
                 targetProperty.AccessPath,
                 nameof(MapDirections.To)
             );
@@ -108,7 +108,7 @@ internal sealed class MemberPathResolver
             )
         )
         {
-            ReportTargetAccessorDiagnostic(property, targetProperty, "setter");
+            ReportTargetAccessorDiagnostic(mapTarget, property, targetProperty, "setter");
             return null;
         }
         if (
@@ -120,7 +120,7 @@ internal sealed class MemberPathResolver
             )
         )
         {
-            ReportTargetAccessorDiagnostic(property, targetProperty, "getter");
+            ReportTargetAccessorDiagnostic(mapTarget, property, targetProperty, "getter");
             return null;
         }
         return targetProperty;
@@ -167,7 +167,7 @@ internal sealed class MemberPathResolver
             {
                 _context.ClassInfo.Diagnostics.Report(
                     Descriptors.SourcePathMemberIsStatic,
-                    annotatedMember.Locations[0],
+                    GetPropertyDiagnosticLocation(mapTarget, annotatedMember),
                     segmentPath
                 );
                 return null;
@@ -190,7 +190,7 @@ internal sealed class MemberPathResolver
                 {
                     _context.ClassInfo.Diagnostics.Report(
                         Descriptors.FieldIsReadOnly,
-                        annotatedMember.Locations[0],
+                        GetPropertyDiagnosticLocation(mapTarget, annotatedMember),
                         segmentPath,
                         nameof(MapDirections.From)
                     );
@@ -232,7 +232,7 @@ internal sealed class MemberPathResolver
                 {
                     _context.ClassInfo.Diagnostics.Report(
                         Descriptors.SourcePathValueTypeNotWritable,
-                        annotatedMember.Locations[0],
+                        GetPropertyDiagnosticLocation(mapTarget, annotatedMember),
                         segmentPath,
                         sourcePath
                     );
@@ -294,7 +294,7 @@ internal sealed class MemberPathResolver
             {
                 _context.ClassInfo.Diagnostics.Report(
                     Descriptors.TargetMemberIsStatic,
-                    sourceProperty.Locations[0],
+                    GetPropertyDiagnosticLocation(mapTarget, sourceProperty),
                     segmentPath
                 );
                 return null;
@@ -304,7 +304,7 @@ internal sealed class MemberPathResolver
             {
                 if (IsMemberAccessible(member.Symbol) is false)
                 {
-                    ReportTargetAccessorDiagnostic(sourceProperty, member, "field");
+                    ReportTargetAccessorDiagnostic(mapTarget, sourceProperty, member, "field");
                     return null;
                 }
 
@@ -316,7 +316,7 @@ internal sealed class MemberPathResolver
                 {
                     _context.ClassInfo.Diagnostics.Report(
                         Descriptors.FieldIsReadOnly,
-                        sourceProperty.Locations[0],
+                        GetPropertyDiagnosticLocation(mapTarget, sourceProperty),
                         segmentPath,
                         nameof(MapDirections.To)
                     );
@@ -327,7 +327,7 @@ internal sealed class MemberPathResolver
             {
                 if (member.GetMethod is null || IsMemberAccessible(member.GetMethod) is false)
                 {
-                    ReportTargetAccessorDiagnostic(sourceProperty, member, "getter");
+                    ReportTargetAccessorDiagnostic(mapTarget, sourceProperty, member, "getter");
                     return null;
                 }
 
@@ -340,7 +340,7 @@ internal sealed class MemberPathResolver
                 {
                     _context.ClassInfo.Diagnostics.Report(
                         Descriptors.TargetPathValueTypeNotWritable,
-                        sourceProperty.Locations[0],
+                        GetPropertyDiagnosticLocation(mapTarget, sourceProperty),
                         segmentPath,
                         targetPath
                     );
@@ -416,6 +416,7 @@ internal sealed class MemberPathResolver
     }
 
     private void ReportTargetAccessorDiagnostic(
+        MapTargetInfo mapTarget,
         MapMemberInfo source,
         MapMemberInfo target,
         string accessor
@@ -423,19 +424,14 @@ internal sealed class MemberPathResolver
     {
         _context.ClassInfo.Diagnostics.Report(
             Descriptors.TargetMemberAccessorInaccessible,
-            source.Locations[0],
+            GetPropertyDiagnosticLocation(mapTarget, source),
             target.AccessPath,
             accessor
         );
     }
 
-    private bool IsMemberAccessible(ISymbol member)
-    {
-        if (member.DeclaredAccessibility == Accessibility.Public)
-            return true;
-        return member.DeclaredAccessibility >= Accessibility.Internal
-            && member.ContainingAssembly.SymbolEquals(_context.ClassInfo.Compilation.Assembly);
-    }
+    private bool IsMemberAccessible(ISymbol member) =>
+        member.IsAccessibleFromCurrentAssembly(_context.ClassInfo.Compilation);
 
     private Location GetPropertyDiagnosticLocation(MapTargetInfo mapTarget, MapMemberInfo property)
     {
@@ -443,6 +439,6 @@ internal sealed class MemberPathResolver
             _context.ClassInfo.ParentProperties.Contains(property)
             || _context.ClassInfo.ParentFields.Contains(property)
             ? mapTarget.MapTargetLocation
-            : property.Locations[0];
+            : property.GetSafeLocation(mapTarget.MapTargetLocation);
     }
 }

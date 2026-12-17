@@ -65,10 +65,17 @@ internal sealed class CollectionMappingProcessor
         {
             if (TryGetElementMapping(sourceArrayElem, targetArrayElem, out var map) is false)
                 return false;
-            var source = $"{MapTargetInfo.SourceParamName}.{sourceProperty.AccessPath}";
-            var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.AccessPath}";
+            var source = $"{MapTargetInfo.SourceParamName}.{sourceProperty.EscapedAccessPath}";
+            var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}";
             if (map.CanMapTo)
             {
+                AppendNullCollectionHandling(
+                    mapTarget.MapToMethod.Contents,
+                    source,
+                    target,
+                    sourceProperty,
+                    targetProperty
+                );
                 mapTarget.MapToMethod.Contents.Add("{");
                 mapTarget.MapToMethod.Contents.Add(
                     $"{target} = new {targetArrayElem.GetGlobalFullName(includeNullability: false)}[{source}.Length];"
@@ -82,6 +89,13 @@ internal sealed class CollectionMappingProcessor
 
             if (map.CanMapFrom)
             {
+                AppendNullCollectionHandling(
+                    mapTarget.MapFromMethod.Contents,
+                    target,
+                    source,
+                    targetProperty,
+                    sourceProperty
+                );
                 mapTarget.MapFromMethod.Contents.Add("{");
                 mapTarget.MapFromMethod.Contents.Add(
                     $"{source} = new {sourceArrayElem.GetGlobalFullName(includeNullability: false)}[{target}.Length];"
@@ -133,8 +147,10 @@ internal sealed class CollectionMappingProcessor
         if (sourceKind is null && targetKind is null)
             return false;
 
-        var sourceExpression = $"{MapTargetInfo.SourceParamName}.{sourceProperty.AccessPath}";
-        var targetExpression = $"{MapTargetInfo.TargetParamName}.{targetProperty.AccessPath}";
+        var sourceExpression =
+            $"{MapTargetInfo.SourceParamName}.{sourceProperty.EscapedAccessPath}";
+        var targetExpression =
+            $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}";
         if (IsDictionaryKind(sourceKind) || IsDictionaryKind(targetKind))
         {
             if (
@@ -239,7 +255,7 @@ internal sealed class CollectionMappingProcessor
             {
                 _context.ClassInfo.Diagnostics.Report(
                     Descriptors.NullableCollectionRequiresNullableTarget,
-                    inputMember.Locations[0],
+                    inputMember.GetSafeLocation(),
                     inputMember.AccessPath,
                     outputMember.AccessPath
                 );
@@ -248,11 +264,63 @@ internal sealed class CollectionMappingProcessor
             var elemTypeName = outputElement.GetGlobalFullName(includeNullability: false);
             var selected = BuildSelectExpression(input, elemTypeName, convert);
             var factory = BuildImmutableCollectionFactory(outputKind, elemTypeName, selected);
+            var sourceKind = GetImmutableCollectionKind(
+                ConverterMappingProcessor.UnwrapNullable(inputMember.Type)
+            );
+            if (sourceKind == "ImmutableArray")
+            {
+                var emptyValues = $"global::System.Linq.Enumerable.Empty<{elemTypeName}>()";
+                var emptyFactory = BuildImmutableCollectionFactory(
+                    outputKind,
+                    elemTypeName,
+                    emptyValues
+                );
+                factory = $"{input}.IsDefault ? {emptyFactory} : {factory}";
+            }
             var value =
                 ConverterMappingProcessor.IsNullable(inputMember.Type)
                 && ConverterMappingProcessor.IsNullable(outputMember.Type)
                     ? $"{input} is null ? null : {factory}"
                     : factory;
+            contents.Add($"{output} = {value};");
+            return;
+        }
+
+        if (outputType is IArrayTypeSymbol outputArray)
+        {
+            if (
+                ConverterMappingProcessor.IsNullable(inputMember.Type)
+                && ConverterMappingProcessor.IsNullable(outputMember.Type) is false
+            )
+            {
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.NullableCollectionRequiresNullableTarget,
+                    inputMember.GetSafeLocation(),
+                    inputMember.AccessPath,
+                    outputMember.AccessPath
+                );
+                return;
+            }
+            var outputElementName = outputArray.ElementType.GetGlobalFullName(
+                includeNullability: false
+            );
+            var selected =
+                $"global::System.Linq.Enumerable.Select({input}, item => {convert("item")})";
+            if (
+                GetImmutableCollectionKind(
+                    ConverterMappingProcessor.UnwrapNullable(inputMember.Type)
+                ) == "ImmutableArray"
+            )
+            {
+                selected =
+                    $"{input}.IsDefault ? global::System.Linq.Enumerable.Empty<{outputElementName}>() : {selected}";
+            }
+            var array = $"global::System.Linq.Enumerable.ToArray({selected})";
+            var value =
+                ConverterMappingProcessor.IsNullable(inputMember.Type)
+                && ConverterMappingProcessor.IsNullable(outputMember.Type)
+                    ? $"{input} is null ? null : {array}"
+                    : array;
             contents.Add($"{output} = {value};");
             return;
         }
@@ -264,7 +332,7 @@ internal sealed class CollectionMappingProcessor
         {
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.NullableCollectionRequiresNullableTarget,
-                inputMember.Locations[0],
+                inputMember.GetSafeLocation(),
                 inputMember.AccessPath,
                 outputMember.AccessPath
             );
@@ -304,7 +372,7 @@ internal sealed class CollectionMappingProcessor
             {
                 _context.ClassInfo.Diagnostics.Report(
                     Descriptors.NullableCollectionRequiresNullableTarget,
-                    inputMember.Locations[0],
+                    inputMember.GetSafeLocation(),
                     inputMember.AccessPath,
                     outputMember.AccessPath
                 );
@@ -333,7 +401,7 @@ internal sealed class CollectionMappingProcessor
         {
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.NullableCollectionRequiresNullableTarget,
-                inputMember.Locations[0],
+                inputMember.GetSafeLocation(),
                 inputMember.AccessPath,
                 outputMember.AccessPath
             );
@@ -409,9 +477,12 @@ internal sealed class CollectionMappingProcessor
             element = namedElement;
             return true;
         }
-        if (TryGetGeneric(type, "System.Collections.Generic.IEnumerable<T>", out var args))
+        if (
+            TryGetGeneric(type, "System.Collections.Generic.IEnumerable<T>", out var args)
+            && args[0] is INamedTypeSymbol namedEnumerableElement
+        )
         {
-            element = args[0];
+            element = namedEnumerableElement;
             return true;
         }
         element = null!;
@@ -444,9 +515,15 @@ internal sealed class CollectionMappingProcessor
             )
         )
         {
-            key = args[0];
-            value = args[1];
-            return true;
+            if (
+                args[0] is INamedTypeSymbol namedDictionaryKey
+                && args[1] is INamedTypeSymbol namedDictionaryValue
+            )
+            {
+                key = namedDictionaryKey;
+                value = namedDictionaryValue;
+                return true;
+            }
         }
         key = null!;
         value = null!;
@@ -485,34 +562,38 @@ internal sealed class CollectionMappingProcessor
         if (
             TryGetGeneric(sourceType, TypeFullNames.ICollectionT, out var sourceArgs) is false
             || TryGetGeneric(targetType, TypeFullNames.ICollectionT, out var targetArgs) is false
-            || TryGetElementMapping(sourceArgs[0], targetArgs[0], out var map) is false
+            || sourceArgs[0] is not INamedTypeSymbol sourceElement
+            || targetArgs[0] is not INamedTypeSymbol targetElement
+            || TryGetElementMapping(sourceElement, targetElement, out var map) is false
         )
             return false;
-        var source = $"{MapTargetInfo.SourceParamName}.{sourceProperty.AccessPath}";
-        var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.AccessPath}";
+        var source = $"{MapTargetInfo.SourceParamName}.{sourceProperty.EscapedAccessPath}";
+        var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}";
         if (map.CanMapTo)
         {
-            mapTarget.MapToMethod.Contents.Add("{");
-            var targetItem = map.ToTarget!("item");
-            mapTarget.MapToMethod.Contents.Add(
-                $"if ({target} is null) {target} = new(); else {target}.Clear();"
+            AppendMutableCollectionMapping(
+                mapTarget.MapToMethod.Contents,
+                source,
+                target,
+                sourceProperty,
+                targetProperty,
+                targetType,
+                targetElement,
+                map.ToTarget!
             );
-            mapTarget.MapToMethod.Contents.Add(
-                $"foreach (var item in {source}) {target}.Add({targetItem});"
-            );
-            mapTarget.MapToMethod.Contents.Add("}");
         }
         if (map.CanMapFrom)
         {
-            mapTarget.MapFromMethod.Contents.Add("{");
-            var sourceItem = map.ToSource!("item");
-            mapTarget.MapFromMethod.Contents.Add(
-                $"if ({source} is null) {source} = new(); else {source}.Clear();"
+            AppendMutableCollectionMapping(
+                mapTarget.MapFromMethod.Contents,
+                target,
+                source,
+                targetProperty,
+                sourceProperty,
+                sourceType,
+                sourceElement,
+                map.ToSource!
             );
-            mapTarget.MapFromMethod.Contents.Add(
-                $"foreach (var item in {target}) {source}.Add({sourceItem});"
-            );
-            mapTarget.MapFromMethod.Contents.Add("}");
         }
         return true;
     }
@@ -528,39 +609,203 @@ internal sealed class CollectionMappingProcessor
         if (
             TryGetGeneric(sourceType, TypeFullNames.IDictionaryT, out var sourceArgs) is false
             || TryGetGeneric(targetType, TypeFullNames.IDictionaryT, out var targetArgs) is false
-            || TryGetElementMapping(sourceArgs[0], targetArgs[0], out var keyMap) is false
-            || TryGetElementMapping(sourceArgs[1], targetArgs[1], out var valueMap) is false
+            || sourceArgs[0] is not INamedTypeSymbol sourceKey
+            || targetArgs[0] is not INamedTypeSymbol targetKey
+            || sourceArgs[1] is not INamedTypeSymbol sourceValue
+            || targetArgs[1] is not INamedTypeSymbol targetValue
+            || TryGetElementMapping(sourceKey, targetKey, out var keyMap) is false
+            || TryGetElementMapping(sourceValue, targetValue, out var valueMap) is false
         )
             return false;
-        var source = $"{MapTargetInfo.SourceParamName}.{sourceProperty.AccessPath}";
-        var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.AccessPath}";
-        mapTarget.MapToMethod.Contents.Add("{");
+        var source = $"{MapTargetInfo.SourceParamName}.{sourceProperty.EscapedAccessPath}";
+        var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}";
         if (keyMap.CanMapTo && valueMap.CanMapTo)
         {
-            var targetKey = keyMap.ToTarget!("item.Key");
-            var targetValue = valueMap.ToTarget!("item.Value");
-            mapTarget.MapToMethod.Contents.Add(
-                $"if ({target} is null) {target} = new(); else {target}.Clear();"
-            );
-            mapTarget.MapToMethod.Contents.Add(
-                $"foreach (var item in {source}) {target}.Add({targetKey}, {targetValue});"
+            AppendMutableDictionaryMapping(
+                mapTarget.MapToMethod.Contents,
+                source,
+                target,
+                sourceProperty,
+                targetProperty,
+                targetType,
+                targetKey,
+                targetValue,
+                keyMap.ToTarget!,
+                valueMap.ToTarget!
             );
         }
-        mapTarget.MapToMethod.Contents.Add("}");
-        mapTarget.MapFromMethod.Contents.Add("{");
         if (keyMap.CanMapFrom && valueMap.CanMapFrom)
         {
-            var sourceKey = keyMap.ToSource!("item.Key");
-            var sourceValue = valueMap.ToSource!("item.Value");
-            mapTarget.MapFromMethod.Contents.Add(
-                $"if ({source} is null) {source} = new(); else {source}.Clear();"
-            );
-            mapTarget.MapFromMethod.Contents.Add(
-                $"foreach (var item in {target}) {source}.Add({sourceKey}, {sourceValue});"
+            AppendMutableDictionaryMapping(
+                mapTarget.MapFromMethod.Contents,
+                target,
+                source,
+                targetProperty,
+                sourceProperty,
+                sourceType,
+                sourceKey,
+                sourceValue,
+                keyMap.ToSource!,
+                valueMap.ToSource!
             );
         }
-        mapTarget.MapFromMethod.Contents.Add("}");
+        return (keyMap.CanMapTo && valueMap.CanMapTo) || (keyMap.CanMapFrom && valueMap.CanMapFrom);
+    }
+
+    private void AppendMutableCollectionMapping(
+        List<string> contents,
+        string input,
+        string output,
+        MapMemberInfo inputMember,
+        MapMemberInfo outputMember,
+        ITypeSymbol outputType,
+        INamedTypeSymbol outputElement,
+        Func<string, string> convert
+    )
+    {
+        var creation = BuildCollectionCreationExpression(outputType, outputElement);
+        if (creation is null && outputType is not IArrayTypeSymbol)
+            return;
+        if (
+            AppendNullCollectionHandling(contents, input, output, inputMember, outputMember)
+            is false
+        )
+            return;
+
+        if (outputType is IArrayTypeSymbol outputArray)
+        {
+            contents.Add(
+                $"{output} = global::System.Linq.Enumerable.ToArray<"
+                    + $"{outputArray.ElementType.GetGlobalFullName(includeNullability: false)}>("
+                    + $"global::System.Linq.Enumerable.Select({input}, item => {convert("item")}));"
+            );
+            return;
+        }
+
+        contents.Add("{");
+        contents.Add($"    if ({output} is null) {output} = {creation}; else {output}.Clear();");
+        contents.Add($"    foreach (var item in {input})");
+        contents.Add($"        {output}.Add({convert("item")});");
+        contents.Add("}");
+    }
+
+    private void AppendMutableDictionaryMapping(
+        List<string> contents,
+        string input,
+        string output,
+        MapMemberInfo inputMember,
+        MapMemberInfo outputMember,
+        ITypeSymbol outputType,
+        INamedTypeSymbol outputKey,
+        INamedTypeSymbol outputValue,
+        Func<string, string> convertKey,
+        Func<string, string> convertValue
+    )
+    {
+        var creation = BuildDictionaryCreationExpression(outputType, outputKey, outputValue);
+        if (creation is null)
+            return;
+        if (
+            AppendNullCollectionHandling(contents, input, output, inputMember, outputMember)
+            is false
+        )
+            return;
+        contents.Add("{");
+        contents.Add($"    if ({output} is null) {output} = {creation}; else {output}.Clear();");
+        contents.Add($"    foreach (var item in {input})");
+        contents.Add(
+            $"        {output}.Add({convertKey("item.Key")}, {convertValue("item.Value")});"
+        );
+        contents.Add("}");
+    }
+
+    private bool AppendNullCollectionHandling(
+        List<string> contents,
+        string input,
+        string output,
+        MapMemberInfo inputMember,
+        MapMemberInfo outputMember
+    )
+    {
+        var inputNullable = ConverterMappingProcessor.IsNullable(inputMember.Type);
+        var outputNullable = ConverterMappingProcessor.IsNullable(outputMember.Type);
+        if (inputNullable is false)
+            return true;
+        if (outputNullable is false)
+        {
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.NullableCollectionRequiresNullableTarget,
+                inputMember.GetSafeLocation(),
+                inputMember.AccessPath,
+                outputMember.AccessPath
+            );
+            return false;
+        }
+        contents.Add($"if ({input} is null)");
+        contents.Add("{");
+        contents.Add($"    {output} = null;");
+        contents.Add("}");
+        contents.Add("else");
         return true;
+    }
+
+    private static string? BuildCollectionCreationExpression(
+        ITypeSymbol outputType,
+        INamedTypeSymbol outputElement
+    )
+    {
+        if (
+            outputType is INamedTypeSymbol named
+            && named.TypeKind != TypeKind.Interface
+            && named.IsAbstract is false
+        )
+            return "new()";
+
+        if (outputType is not INamedTypeSymbol interfaceType)
+            return null;
+        var originalName =
+            $"{interfaceType.OriginalDefinition.ContainingNamespace}.{interfaceType.OriginalDefinition.MetadataName}";
+        var element = outputElement.GetGlobalFullName(includeNullability: false);
+        return originalName switch
+        {
+            "System.Collections.Generic.ISet`1" =>
+                $"new global::System.Collections.Generic.HashSet<{element}>()",
+            "System.Collections.Generic.IList`1"
+            or "System.Collections.Generic.ICollection`1"
+            or "System.Collections.Generic.IReadOnlyList`1"
+            or "System.Collections.Generic.IReadOnlyCollection`1" =>
+                $"new global::System.Collections.Generic.List<{element}>()",
+            _ => null,
+        };
+    }
+
+    private static string? BuildDictionaryCreationExpression(
+        ITypeSymbol outputType,
+        INamedTypeSymbol outputKey,
+        INamedTypeSymbol outputValue
+    )
+    {
+        if (
+            outputType is INamedTypeSymbol named
+            && named.TypeKind != TypeKind.Interface
+            && named.IsAbstract is false
+        )
+            return "new()";
+        if (outputType is not INamedTypeSymbol interfaceType)
+            return null;
+        var originalName =
+            $"{interfaceType.OriginalDefinition.ContainingNamespace}.{interfaceType.OriginalDefinition.MetadataName}";
+        if (
+            originalName
+            is not (
+                "System.Collections.Generic.IDictionary`2"
+                or "System.Collections.Generic.IReadOnlyDictionary`2"
+            )
+        )
+            return null;
+        var key = outputKey.GetGlobalFullName(includeNullability: false);
+        var value = outputValue.GetGlobalFullName(includeNullability: false);
+        return $"new global::System.Collections.Generic.Dictionary<{key}, {value}>()";
     }
 
     private bool TryGetElementMapping(
@@ -582,7 +827,13 @@ internal sealed class CollectionMappingProcessor
             return false;
 
         var canMapTo = nested.Direction.HasFlag(MapDirections.To);
-        var canMapFrom = nested.Direction.HasFlag(MapDirections.From);
+        var canInstantiateSource =
+            sourceType.IsValueType
+            || sourceType.InstanceConstructors.Any(constructor =>
+                constructor.Parameters.Length == 0
+                && constructor.IsAccessibleFromCurrentAssembly(_context.ClassInfo.Compilation)
+            );
+        var canMapFrom = nested.Direction.HasFlag(MapDirections.From) && canInstantiateSource;
         if (canMapTo is false && canMapFrom is false)
             return false;
 
@@ -596,7 +847,9 @@ internal sealed class CollectionMappingProcessor
                 : null,
             canMapFrom
                 ? value =>
-                    $"{captured.ExtensionClassFullName}.{captured.MapFromName}(new {sourceTypeName}(), {value})"
+                    sourceType.IsValueType
+                        ? $"((global::System.Func<{sourceTypeName}>)(() => {{ var mapped = new {sourceTypeName}(); {captured.ExtensionClassFullName}.{captured.MapFromName}(ref mapped, {value}); return mapped; }}))()"
+                        : $"{captured.ExtensionClassFullName}.{captured.MapFromName}(new {sourceTypeName}(), {value})"
                 : null,
             canMapTo,
             canMapFrom
@@ -633,7 +886,7 @@ internal sealed class CollectionMappingProcessor
                 continue;
 
             var extensionClass =
-                $"global::HKW.Mapper.{sourceType.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat).Replace('.', '_')}MapExtensions";
+                $"global::HKW.Mapper.{ClassSourceWriter.BuildExtensionClassName(sourceType)}";
             targetInfo = BuildNestedTargetInfo(
                 compilation,
                 sourceType,
@@ -646,7 +899,12 @@ internal sealed class CollectionMappingProcessor
         }
 
         // 2. 查找外部 [MapSource] 容器声明的嵌套映射
-        if (_context.ExternalMapSources.TryGetValue(sourceType, out var externalTargets))
+        if (
+            _context.ExternalMapSources.TryGetValue(
+                sourceType.GetGlobalFullName(includeNullability: false),
+                out var externalTargets
+            )
+        )
         {
             var targetKey = targetType.GetGlobalFullName(includeNullability: false);
             for (var i = 0; i < externalTargets.Count; i++)
@@ -692,23 +950,36 @@ internal sealed class CollectionMappingProcessor
         var isAsyncFrom = false;
         if (
             info.TryGetParam<INamedTypeSymbol>("Config", out var configType)
-            && configType.InheritedFrom(TypeFullNames.MapConfigClass)
+            && configType.FindClosedBaseType(TypeFullNames.MapConfigClass) is not null
         )
         {
-            foreach (var method in configType.GetMembers().OfType<IMethodSymbol>())
+            for (
+                var current = configType;
+                current is not null
+                    && current.OriginalDefinition.GetGlobalFullName(includeNullability: false)
+                        != TypeFullNames.MapConfigClass;
+                current = current.BaseType
+            )
             {
-                if (method.ReturnType.IsTaskLike() is false)
-                    continue;
-                if (method.HasAttribute(TypeFullNames.MapToConfigActionAttribute))
-                    isAsyncTo = true;
-                if (method.HasAttribute(TypeFullNames.MapFromConfigActionAttribute))
-                    isAsyncFrom = true;
+                foreach (var method in current.GetMembers().OfType<IMethodSymbol>())
+                {
+                    if (method.ReturnType.IsTaskLike() is false)
+                        continue;
+                    if (method.HasAttribute(TypeFullNames.MapToConfigActionAttribute))
+                        isAsyncTo = true;
+                    if (method.HasAttribute(TypeFullNames.MapFromConfigActionAttribute))
+                        isAsyncFrom = true;
+                }
             }
         }
 
         var suffix = targetName == targetType.Name ? string.Empty : targetName;
         var mapToName = $"MapTo{suffix}{(isAsyncTo ? "Async" : string.Empty)}";
         var mapFromName = $"MapFrom{suffix}{(isAsyncFrom ? "Async" : string.Empty)}";
+        if (isAsyncTo)
+            direction &= ~MapDirections.To;
+        if (isAsyncFrom)
+            direction &= ~MapDirections.From;
 
         var hasAccessibleCtor = targetType.InstanceConstructors.Any(c =>
             c.Parameters.Length == 0
@@ -732,16 +1003,24 @@ internal sealed class CollectionMappingProcessor
     private static bool TryGetGeneric(
         ITypeSymbol type,
         string metadataShape,
-        out INamedTypeSymbol[] arguments
+        out ITypeSymbol[] arguments
     )
     {
         arguments = [];
         if (type is not INamedTypeSymbol named)
             return false;
-        var matchingInterface = named.GetInterface(metadataShape);
+        var genericMarker = metadataShape.IndexOf('<');
+        var unqualifiedShape =
+            genericMarker >= 0 ? metadataShape.Substring(0, genericMarker) : metadataShape;
+        var lastSeparator = unqualifiedShape.LastIndexOf('.');
+        var simpleShape = unqualifiedShape.Substring(lastSeparator + 1);
+        var matchingInterface =
+            named.Name == simpleShape && named.TypeKind == TypeKind.Interface
+                ? named
+                : named.GetInterface(metadataShape);
         if (matchingInterface is null)
             return false;
-        arguments = matchingInterface.TypeArguments.Cast<INamedTypeSymbol>().ToArray();
+        arguments = matchingInterface.TypeArguments.ToArray();
         return true;
     }
 }

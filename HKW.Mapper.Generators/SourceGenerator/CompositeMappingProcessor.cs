@@ -39,7 +39,7 @@ internal sealed class CompositeMappingProcessor
 
         var converterType = (INamedTypeSymbol)data.Property.Type;
         var converterSourceType = converterType.TypeArguments[0];
-        var location = data.Property.Locations[0];
+        var location = data.Property.GetSafeLocation(mapTarget.MapTargetLocation);
         if (
             _converters.AreConverterTypesCompatible(converterSourceType, propertySymbol.Type)
             is false
@@ -175,7 +175,7 @@ internal sealed class CompositeMappingProcessor
         var mapFromContentStart = mapTarget.MapFromMethod.Contents.Count;
         _actions.AddBeforePropertyAction(mapTarget, actionProperty);
         var sourceValue = _converters.ConvertExpression(
-            $"{MapTargetInfo.SourceParamName}.{propertySymbol.AccessPath}",
+            $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath}",
             propertySymbol.Type,
             converterSourceType
         );
@@ -185,9 +185,12 @@ internal sealed class CompositeMappingProcessor
         );
         var convertArgs =
             $"new global::HKW.Mapper.MapCompositeConvertArgs({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName}, \"{propertySymbol.AccessPath}\", new global::System.String[] {{ {targetPropertyNameLiterals} }})";
-        mapTarget.MapToMethod.Contents.Add("{");
+        var needsInnerScope = mapToCondition is MapMemberCondition.None;
+        if (needsInnerScope)
+            mapTarget.MapToMethod.Contents.Add("{");
+        var indent = needsInnerScope ? "    " : string.Empty;
         mapTarget.MapToMethod.Contents.Add(
-            $"var result = {converterExpression}.Convert({sourceValue}, {convertArgs});"
+            $"{indent}var result = {converterExpression}.Convert({sourceValue}, {convertArgs});"
         );
         for (var i = 0; i < targetProperties.Count; i++)
         {
@@ -198,17 +201,18 @@ internal sealed class CompositeMappingProcessor
                 targetProperty.Type
             );
             mapTarget.MapToMethod.Contents.Add(
-                $"{MapTargetInfo.TargetParamName}.{targetProperty.Name} = {convertedValue};"
+                $"{indent}{MapTargetInfo.TargetParamName}.{targetProperty.EscapedName} = {convertedValue};"
             );
         }
-        mapTarget.MapToMethod.Contents.Add("}");
+        if (needsInnerScope)
+            mapTarget.MapToMethod.Contents.Add("}");
 
         var targetValues = string.Join(
             ", ",
             targetProperties.Select(
                 (x, i) =>
                     _converters.ConvertExpression(
-                        $"{MapTargetInfo.TargetParamName}.{x.Name}",
+                        $"{MapTargetInfo.TargetParamName}.{x.EscapedName}",
                         x.Type,
                         tupleElements[i].Type
                     )
@@ -217,7 +221,7 @@ internal sealed class CompositeMappingProcessor
         var convertedSourceValue =
             $"{converterExpression}.ConvertBack(({targetValues}), {convertArgs})";
         mapTarget.MapFromMethod.Contents.Add(
-            $"{MapTargetInfo.SourceParamName}.{propertySymbol.AccessPath} = {_converters.ConvertExpression(convertedSourceValue, converterSourceType, propertySymbol.Type)};"
+            $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath} = {_converters.ConvertExpression(convertedSourceValue, converterSourceType, propertySymbol.Type)};"
         );
         _actions.TryReplaceCompositePropertyAction(
             mapTarget,
@@ -275,8 +279,8 @@ internal sealed class CompositeMappingProcessor
         AttributeData attribute
     )
     {
-        var location = attribute.ApplicationSyntaxReference!.SyntaxTree.GetLocation(
-            attribute.ApplicationSyntaxReference.Span
+        var location = attribute.GetSafeLocation(
+            propertySymbol.GetSafeLocation(mapTarget.MapTargetLocation)
         );
         if (attribute.ConstructorArguments[1].Value is not INamedTypeSymbol converterType)
             return;
@@ -329,6 +333,18 @@ internal sealed class CompositeMappingProcessor
         {
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.ConverterDoesNotImplementIMapCompositeConverter,
+                location,
+                converterType.GetName()
+            );
+            return;
+        }
+        if (
+            converterType.IsInstantiableWithParameterlessConstructor(_context.ClassInfo.Compilation)
+            is false
+        )
+        {
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.ConverterNotInstantiable,
                 location,
                 converterType.GetName()
             );

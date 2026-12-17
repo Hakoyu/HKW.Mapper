@@ -1,9 +1,8 @@
-﻿using HKW.Mapper;
 using HKW.SourceGeneratorUtils;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace HKW.MapperTest;
+namespace HKW.Mapper.Tests;
 
 [TestClass]
 public sealed class DescriptorsTests
@@ -80,7 +79,6 @@ public sealed class DescriptorsTests
     {
         const string source = """
             using HKW.Mapper;
-
             [MapTarget(typeof(Target), MapFields = true)]
             public sealed class Source
             {
@@ -118,7 +116,6 @@ public sealed class DescriptorsTests
     {
         const string source = """
             using HKW.Mapper;
-
             [MapTarget(typeof(Target), typeof(Config), MapFields = true)]
             public sealed class Source
             {
@@ -668,7 +665,6 @@ public sealed class DescriptorsTests
     {
         const string source = """
             using HKW.Mapper;
-
             [MapTarget(typeof(TargetA))]
             [MapTarget(typeof(TargetB))]
             public sealed class Source
@@ -994,6 +990,7 @@ public sealed class DescriptorsTests
             "Value",
             ["Point", "value type", "writable"],
             """
+            using HKW.Mapper;
             [MapTarget(typeof(Target), Direction = MapDirections.To)]
             public sealed class Source
             {
@@ -1011,7 +1008,6 @@ public sealed class DescriptorsTests
     {
         const string source = """
             using HKW.Mapper;
-
             [MapTarget(typeof(Target))]
             public sealed class Source
             {
@@ -1037,7 +1033,6 @@ public sealed class DescriptorsTests
     {
         const string source = """
             using HKW.Mapper;
-
             [MapTarget(typeof(ToTarget), Direction = MapDirections.To)]
             [MapTarget(typeof(FromTarget), Direction = MapDirections.From)]
             public sealed class Source
@@ -1061,7 +1056,6 @@ public sealed class DescriptorsTests
     {
         const string source = """
             using HKW.Mapper;
-
             [MapTarget(typeof(Target), MapFields = true)]
             public sealed class Source
             {
@@ -1098,7 +1092,6 @@ public sealed class DescriptorsTests
     {
         const string source = """
             using HKW.Mapper;
-
             [MapTarget(typeof(Target), Direction = MapDirections.To)]
             public sealed class Source
             {
@@ -1128,7 +1121,6 @@ public sealed class DescriptorsTests
     {
         const string source = """
             using HKW.Mapper;
-
             [MapTarget(typeof(PropertyTarget), Direction = MapDirections.To)]
             [MapTarget(typeof(CompositePropertyTarget), Direction = MapDirections.To)]
             [MapTarget(typeof(FieldTarget), Direction = MapDirections.To, MapFields = true)]
@@ -1181,7 +1173,6 @@ public sealed class DescriptorsTests
     {
         const string source = """
             using HKW.Mapper;
-
             [MapTarget(typeof(Target), Direction = MapDirections.To)]
             public sealed class Source
             {
@@ -1200,7 +1191,6 @@ public sealed class DescriptorsTests
     {
         const string source = """
             using HKW.Mapper;
-
             [MapTarget(typeof(Target))]
             public sealed class Source
             {
@@ -1221,7 +1211,6 @@ public sealed class DescriptorsTests
     {
         const string source = """
             using HKW.Mapper;
-
             [MapTarget(typeof(PropertyTarget))]
             [MapTarget(typeof(CompositeTarget))]
             public sealed class Source
@@ -1257,6 +1246,7 @@ public sealed class DescriptorsTests
             "MapConstructor",
             ["Missing", "does not match"],
             """
+            using HKW.Mapper;
             [MapTarget(typeof(Target))]
             [MapConstructor("Missing", typeof(int))]
             public sealed class Source { public int Value { get; set; } }
@@ -1274,6 +1264,7 @@ public sealed class DescriptorsTests
             "MapConstructor",
             ["Target", "string"],
             """
+            using HKW.Mapper;
             [MapTarget(typeof(Target))]
             [MapConstructor(typeof(Target), typeof(string))]
             public sealed class Source { public int Value { get; set; } }
@@ -1291,6 +1282,7 @@ public sealed class DescriptorsTests
             "MapConstructor",
             ["Target", "not accessible"],
             """
+            using HKW.Mapper;
             [MapTarget(typeof(Target), Direction = MapDirections.To)]
             [MapConstructor(typeof(Target), typeof(int))]
             public sealed class Source { public int Value { get; set; } }
@@ -1312,6 +1304,7 @@ public sealed class DescriptorsTests
             "MapConstructor(typeof(Target), typeof(int))",
             ["int", "Target"],
             """
+            using HKW.Mapper;
             [MapTarget(typeof(Target), Direction = MapDirections.To)]
             [MapConstructor(typeof(Target), typeof(int))]
             [MapConstructor(typeof(Target), typeof(int))]
@@ -1334,6 +1327,7 @@ public sealed class DescriptorsTests
             "MapTarget",
             ["Source", "cannot be modified", "Direction"],
             """
+            using HKW.Mapper;
             [MapTarget(typeof(Target))]
             public readonly struct Source { public int Value { get; init; } }
             public sealed class Target { public int Value { get; set; } }
@@ -1493,6 +1487,7 @@ public sealed class DescriptorsTests
             "Items",
             ["Items", "non-nullable collection"],
             """
+            using HKW.Mapper;
             [MapTarget(typeof(Target), Direction = MapDirections.To)]
             public sealed class Source
             {
@@ -1511,7 +1506,6 @@ public sealed class DescriptorsTests
     {
         const string source = """
             using HKW.Mapper;
-
             [MapTarget(typeof(Target))]
             public sealed record Source(int Value);
             public sealed class Target { public int Value { get; set; } }
@@ -1552,6 +1546,7 @@ public sealed class DescriptorsTests
             "MapProperty",
             ["Value", "init-only or required", "MapTo condition"],
             """
+            using HKW.Mapper;
             [MapTarget(typeof(Target), Direction = MapDirections.To)]
             public sealed class Source
             {
@@ -1568,7 +1563,6 @@ public sealed class DescriptorsTests
     {
         const string source = """
             using HKW.Mapper;
-
             public sealed class Source { public int Value { get; set; } }
             public sealed class Target { public int Value { get; set; } }
 
@@ -1696,6 +1690,7 @@ public sealed class DescriptorsTests
             "MapSourceConstructor",
             ["top-level", "static partial", "MapSource"],
             """
+            using HKW.Mapper;
             public sealed class Source;
             public sealed class Target(int value);
 
@@ -1710,7 +1705,6 @@ public sealed class DescriptorsTests
     {
         const string source = """
             using HKW.Mapper;
-
             [MapConstructor(typeof(Target), typeof(string))]
             public sealed class Source;
             public sealed class Target(int value);
@@ -1819,6 +1813,138 @@ public sealed class DescriptorsTests
             [MapSourceConstructor(typeof(Source), typeof(Target), typeof(int))]
             [MapSourceConstructor(typeof(Source), typeof(Target), typeof(int))]
             public static partial class Mappings;
+            """
+        );
+    }
+
+    [TestMethod]
+    public void MAP0054_ReportsDuplicateConfigConverters()
+    {
+        AssertDiagnostic(
+            "MAP0054",
+            DiagnosticSeverity.Error,
+            "SecondConverter",
+            ["Config", "Value"],
+            """
+            [MapTarget(typeof(Target), typeof(Config))]
+            public sealed class Source { public int Value { get; set; } }
+            public sealed class Target { public int Value { get; set; } }
+            public sealed class Config : MapperConfigBase<Source, Target>
+            {
+                public Config(Source source, Target target) : base(source, target) { }
+                public MapConfigMemberConverter<int, int> FirstConverter { get; } =
+                    new(nameof(Source.Value), (value, _) => value, (value, _) => value);
+                public MapConfigMemberConverter<int, int> SecondConverter { get; } =
+                    new(nameof(Source.Value), (value, _) => value, (value, _) => value);
+            }
+            """
+        );
+    }
+
+    [TestMethod]
+    public void MAP0055_ReportsNonInstantiableConverter()
+    {
+        AssertDiagnostic(
+            "MAP0055",
+            DiagnosticSeverity.Error,
+            "MapProperty",
+            ["AbstractConverter", "parameterless"],
+            """
+            [MapTarget(typeof(Target))]
+            public sealed class Source
+            {
+                [MapProperty(typeof(Target), nameof(Target.Value), typeof(AbstractConverter))]
+                public int Value { get; set; }
+            }
+            public sealed class Target { public int Value { get; set; } }
+            public abstract class AbstractConverter : IMapConverter<int, int>
+            {
+                public abstract int Convert(int value, MapConvertArgs args);
+                public abstract int ConvertBack(int value, MapConvertArgs args);
+            }
+            """
+        );
+    }
+
+    [TestMethod]
+    public void MAP0056_ReportsNonInstantiableConfig()
+    {
+        AssertDiagnostic(
+            "MAP0056",
+            DiagnosticSeverity.Error,
+            "MapTarget",
+            ["Config", "Source", "Target"],
+            """
+            [MapTarget(typeof(Target), typeof(Config))]
+            public sealed class Source;
+            public sealed class Target;
+            public sealed class Config : MapperConfigBase<Source, Target>
+            {
+                public Config(Source source) : base(source, new Target()) { }
+            }
+            """
+        );
+    }
+
+    [TestMethod]
+    public void MAP0057_ReportsGenericMapTargetSource()
+    {
+        AssertDiagnostic(
+            "MAP0057",
+            DiagnosticSeverity.Error,
+            "MapTarget",
+            ["Source", "MapSourceAttribute"],
+            """
+            [MapTarget(typeof(Target))]
+            public sealed class Source<T>;
+            public sealed class Target;
+            """
+        );
+    }
+
+    [TestMethod]
+    public void MAP0054_ReportsDuplicateConvertersOnConfigBase()
+    {
+        AssertDiagnostic(
+            "MAP0054",
+            DiagnosticSeverity.Error,
+            "SecondConverter",
+            ["ConfigBase", "Value"],
+            """
+            [MapTarget(typeof(Target), typeof(Config))]
+            public sealed class Source { public int Value { get; set; } }
+            public sealed class Target { public int Value { get; set; } }
+            public abstract class ConfigBase : MapperConfigBase<Source, Target>
+            {
+                protected ConfigBase(Source source, Target target) : base(source, target) { }
+                public MapConfigMemberConverter<int, int> FirstConverter { get; } =
+                    new(nameof(Source.Value), (value, _) => value, (value, _) => value);
+                public MapConfigMemberConverter<int, int> SecondConverter { get; } =
+                    new(nameof(Source.Value), (value, _) => value, (value, _) => value);
+            }
+            public sealed class Config : ConfigBase
+            {
+                public Config(Source source, Target target) : base(source, target) { }
+            }
+            """
+        );
+    }
+
+    [TestMethod]
+    public void MAP0058_ReportsProtectedSourceType()
+    {
+        AssertDiagnostic(
+            "MAP0058",
+            DiagnosticSeverity.Error,
+            "MapTarget",
+            ["Source", "not accessible"],
+            """
+            public sealed class Target;
+            public class Container
+            {
+                [MapTarget(typeof(Target))]
+                protected sealed class Source;
+            }
             """
         );
     }

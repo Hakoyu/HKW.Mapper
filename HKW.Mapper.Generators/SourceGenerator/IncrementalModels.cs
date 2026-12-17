@@ -95,7 +95,8 @@ namespace HKW.Mapper.SourceGenerator
 
                 if (
                     trivia.GetStructure()
-                    is not Microsoft.CodeAnalysis.CSharp.Syntax.PragmaWarningDirectiveTriviaSyntax pragma
+                        is not Microsoft.CodeAnalysis.CSharp.Syntax.PragmaWarningDirectiveTriviaSyntax pragma
+                    || pragma.IsActive is false
                 )
                     continue;
 
@@ -165,6 +166,12 @@ namespace HKW.Mapper.SourceGenerator
         string DeduplicationKey,
         EquatableArray<GeneratedFileOutput> Files,
         EquatableArray<DiagnosticInfo> Diagnostics
+    );
+
+    internal readonly record struct AttributeCandidate(
+        string FilePath,
+        string SourceText,
+        TextSpan Span
     );
 
     /// <summary>

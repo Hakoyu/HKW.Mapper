@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Microsoft.CodeAnalysis;
 
@@ -6,16 +7,15 @@ namespace HKW.Mapper.SourceGenerator;
 internal sealed class MapperGenerationContext
 {
     private static readonly IReadOnlyDictionary<
-        INamedTypeSymbol,
+        string,
         List<NestedElementTargetInfo>
-    > EmptyExternalMapSources = new Dictionary<INamedTypeSymbol, List<NestedElementTargetInfo>>(
-        SymbolEqualityComparer.Default
+    > EmptyExternalMapSources = new Dictionary<string, List<NestedElementTargetInfo>>(
+        StringComparer.Ordinal
     );
 
     internal MapperGenerationContext(
         ClassInfo classInfo,
-        IReadOnlyDictionary<INamedTypeSymbol, List<NestedElementTargetInfo>>? externalMapSources =
-            null
+        IReadOnlyDictionary<string, List<NestedElementTargetInfo>>? externalMapSources = null
     )
     {
         ClassInfo = classInfo;
@@ -23,10 +23,7 @@ internal sealed class MapperGenerationContext
     }
 
     internal ClassInfo ClassInfo { get; }
-    internal IReadOnlyDictionary<
-        INamedTypeSymbol,
-        List<NestedElementTargetInfo>
-    > ExternalMapSources { get; }
+    internal IReadOnlyDictionary<string, List<NestedElementTargetInfo>> ExternalMapSources { get; }
     internal Dictionary<
         MapTargetInfo,
         Dictionary<string, List<(MapMemberInfo Source, MapDirections Direction)>>

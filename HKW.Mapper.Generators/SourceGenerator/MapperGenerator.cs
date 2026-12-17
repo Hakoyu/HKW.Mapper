@@ -7,8 +7,7 @@ internal sealed class MapperGenerator
 {
     public static void Generate(
         ClassInfo classInfo,
-        IReadOnlyDictionary<INamedTypeSymbol, List<NestedElementTargetInfo>>? externalMapSources =
-            null
+        IReadOnlyDictionary<string, List<NestedElementTargetInfo>>? externalMapSources = null
     )
     {
         new MapperGenerator(classInfo, externalMapSources).Execute();
@@ -21,7 +20,7 @@ internal sealed class MapperGenerator
 
     private MapperGenerator(
         ClassInfo classInfo,
-        IReadOnlyDictionary<INamedTypeSymbol, List<NestedElementTargetInfo>>? externalMapSources
+        IReadOnlyDictionary<string, List<NestedElementTargetInfo>>? externalMapSources
     )
     {
         _context = new MapperGenerationContext(classInfo, externalMapSources);

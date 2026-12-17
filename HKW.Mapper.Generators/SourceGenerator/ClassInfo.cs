@@ -36,9 +36,7 @@ internal class ClassInfo
             {
                 Diagnostics.Report(
                     Descriptors.DuplicateMapMethodName,
-                    attributeData?.ApplicationSyntaxReference?.SyntaxTree.GetLocation(
-                        attributeData.ApplicationSyntaxReference.Span
-                    ),
+                    attributeData.GetSafeLocation(),
                     mapTarget.TargetName
                 );
             }
@@ -121,7 +119,7 @@ internal class ClassInfo
     public string ExtensionClassFullName =>
         UsesExternalContainer
             ? OutputContainerSymbol!.GetGlobalFullName(includeNullability: false)
-            : $"global::HKW.Mapper.{ClassSymbol.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat).Replace('.', '_')}MapExtensions";
+            : $"global::HKW.Mapper.{ClassSourceWriter.BuildExtensionClassName(ClassSymbol)}";
 
     public HashSet<MapTargetInfo> MapTargets { get; } = [];
 
@@ -131,7 +129,6 @@ internal class ClassInfo
     public HashSet<MapMemberInfo> ParentFields { get; } = [];
 
     public List<FieldGenerateInfo> MapConverters { get; } = [];
-    public List<FieldGenerateInfo> MapConfigs { get; } = [];
 
     internal bool IsMappableMember(ISymbol member) =>
         UsesExternalContainer
@@ -162,9 +159,7 @@ internal class ClassInfo
 
         foreach (var attribute in attributes)
         {
-            var location = attribute.ApplicationSyntaxReference?.SyntaxTree.GetLocation(
-                attribute.ApplicationSyntaxReference.Span
-            ) ?? Location.None;
+            var location = attribute.GetSafeLocation();
             var selectorIndex = UsesExternalContainer ? 1 : 0;
             var parameterTypesIndex = UsesExternalContainer ? 2 : 1;
             var selector = attribute.ConstructorArguments[selectorIndex];
@@ -246,28 +241,29 @@ internal class ClassInfo
     }
 
     private bool IsAccessible(ISymbol symbol) =>
-        symbol.DeclaredAccessibility == Accessibility.Public
-        || symbol.DeclaredAccessibility >= Accessibility.Internal
-            && symbol.ContainingAssembly.SymbolEquals(Compilation.Assembly);
+        symbol.IsAccessibleFromCurrentAssembly(Compilation);
 
     public void AddConverters(INamedTypeSymbol typeSymbol, out string fieldName)
     {
         var typeFullName = typeSymbol.GetGlobalFullName();
+        var existing = MapConverters.FirstOrDefault(x => x.TypeName == typeFullName);
+        if (existing is not null)
+        {
+            fieldName = existing.Name;
+            return;
+        }
+
         var baseFieldName =
             "_"
             + (UsesExternalContainer ? ClassSymbol.Name.FirstLetterToLower() + "_" : string.Empty)
             + typeSymbol.Name.FirstLetterToLower();
-        fieldName = baseFieldName;
+        var candidateName = baseFieldName;
         var count = 0;
-        foreach (var converter in MapConverters)
+        while (MapConverters.Any(x => x.Name == candidateName))
         {
-            if (converter.Name != fieldName)
-                continue;
-            if (converter.TypeName == typeFullName)
-                return;
-
-            fieldName = $"{baseFieldName}_{count++}";
+            candidateName = $"{baseFieldName}_{count++}";
         }
+        fieldName = candidateName;
         var field = new FieldGenerateInfo(typeSymbol, fieldName)
         {
             Default = "new()",
@@ -292,9 +288,7 @@ internal class MapTargetInfo : IEquatable<MapTargetInfo>
     {
         ClassInfo = classInfo;
         SourceType = sourceType;
-        MapTargetLocation = attributeData.ApplicationSyntaxReference?.SyntaxTree.GetLocation(
-            attributeData.ApplicationSyntaxReference.Span
-        ) ?? Location.None;
+        MapTargetLocation = attributeData.GetSafeLocation();
         var attributeInfo = attributeData.GetInfo()!;
 
         if (attributeInfo.TryGetParam<INamedTypeSymbol>("TargetType", out var targetType))
@@ -309,32 +303,44 @@ internal class MapTargetInfo : IEquatable<MapTargetInfo>
 
         if (attributeInfo.TryGetParam<INamedTypeSymbol>("Config", out var configType))
         {
-            if (configType.InheritedFrom(TypeFullNames.MapConfigClass) is false)
+            var configBase = configType.FindClosedBaseType(TypeFullNames.MapConfigClass);
+            if (configBase is null)
             {
                 classInfo.Diagnostics.Report(
                     Descriptors.InvalidMapConfigType,
-                    attributeData?.ApplicationSyntaxReference?.SyntaxTree.GetLocation(
-                        attributeData.ApplicationSyntaxReference.Span
-                    ),
+                    MapTargetLocation,
                     configType.GetName()
                 );
                 IsInvalid = true;
                 return;
             }
             if (
-                sourceType.SymbolEquals(configType.BaseType!.TypeArguments[0]) is false
-                || TargetType?.SymbolEquals(configType.BaseType.TypeArguments[1]) is not true
+                sourceType.SymbolEquals(configBase.TypeArguments[0]) is false
+                || TargetType?.SymbolEquals(configBase.TypeArguments[1]) is not true
             )
             {
                 classInfo.Diagnostics.Report(
                     Descriptors.MapConfigGenericTypeMismatch,
-                    attributeData?.ApplicationSyntaxReference?.SyntaxTree.GetLocation(
-                        attributeData.ApplicationSyntaxReference.Span
-                    ),
-                    configType.BaseType.TypeArguments[0].GetName(),
-                    configType.BaseType.TypeArguments[1].GetName(),
+                    MapTargetLocation,
+                    configBase.TypeArguments[0].GetName(),
+                    configBase.TypeArguments[1].GetName(),
                     sourceType.GetName(),
                     TargetType?.GetName()
+                );
+                IsInvalid = true;
+                return;
+            }
+            if (
+                configType.IsInstantiableMapConfig(sourceType, TargetType, classInfo.Compilation)
+                is false
+            )
+            {
+                classInfo.Diagnostics.Report(
+                    Descriptors.MapConfigNotInstantiable,
+                    MapTargetLocation,
+                    configType.GetName(),
+                    sourceType.GetName(),
+                    TargetType.GetName()
                 );
                 IsInvalid = true;
                 return;
@@ -503,6 +509,7 @@ internal class MapTargetInfo : IEquatable<MapTargetInfo>
     public List<MethodGenerateInfo> MapToCreationMethods { get; } = [];
     public List<MapConstructorInfo> Constructors { get; } = [];
     public Dictionary<string, string> CreationInitializers { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> CreationRequiredSettableMembers { get; } = new(StringComparer.Ordinal);
     public HashSet<string> IgnoredRequiredTargetMembers { get; } = new(StringComparer.Ordinal);
 
     public MapConfigInfo? ConfigInfo { get; }
@@ -564,26 +571,80 @@ internal sealed class MapConfigInfo
     {
         _classInfo = classInfo;
         Type = configType;
-        foreach (var member in configType.GetMembers())
+        var seenMembers = new HashSet<string>(StringComparer.Ordinal);
+        for (
+            var current = configType;
+            current is not null
+                && current.OriginalDefinition.GetGlobalFullName(includeNullability: false)
+                    != TypeFullNames.MapConfigClass;
+            current = current.BaseType
+        )
         {
-            if (member is IPropertySymbol propertySymbol)
+            var declaredConverterSources = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var member in current.GetMembers())
             {
-                if (CheckIgnoredMembers(propertySymbol))
-                    continue;
-                if (CheckProperty(propertySymbol, out var sourceName, out var targetName))
+                if (member is IPropertySymbol propertySymbol)
                 {
-                    Converters.Add(sourceName, (targetName, propertySymbol));
+                    if (
+                        propertySymbol.Name is "IgnoreProperties" or "IgnoreFields"
+                        && CheckIgnoredMembers(propertySymbol)
+                    )
+                        continue;
+
+                    if (seenMembers.Add($"P:{propertySymbol.Name}") is false)
+                        continue;
+
+                    if (CheckProperty(propertySymbol, out var sourceName, out var targetName))
+                    {
+                        if (declaredConverterSources.Add(sourceName) is false)
+                        {
+                            _classInfo.Diagnostics.Report(
+                                Descriptors.DuplicateMapConfigConverter,
+                                propertySymbol.GetSafeLocation(),
+                                current.GetName(),
+                                sourceName
+                            );
+                            continue;
+                        }
+                        if (Converters.ContainsKey(sourceName))
+                        {
+                            continue;
+                        }
+                        Converters.Add(sourceName, (targetName, propertySymbol));
+                    }
+                    else if (
+                        CheckCompositeProperty(propertySymbol, out sourceName, out var targetNames)
+                    )
+                    {
+                        if (declaredConverterSources.Add(sourceName) is false)
+                        {
+                            _classInfo.Diagnostics.Report(
+                                Descriptors.DuplicateMapConfigConverter,
+                                propertySymbol.GetSafeLocation(),
+                                current.GetName(),
+                                sourceName
+                            );
+                            continue;
+                        }
+                        if (CompositeConverters.ContainsKey(sourceName))
+                        {
+                            continue;
+                        }
+                        CompositeConverters.Add(sourceName, (targetNames, propertySymbol));
+                    }
                 }
-                else if (
-                    CheckCompositeProperty(propertySymbol, out sourceName, out var targetNames)
-                )
+                else if (member is IMethodSymbol methodSymbol)
                 {
-                    CompositeConverters.Add(sourceName, (targetNames, propertySymbol));
+                    if (
+                        methodSymbol.MethodKind != MethodKind.Ordinary
+                        || seenMembers.Add(
+                            $"M:{methodSymbol.Name}:{methodSymbol.Parameters.Length}"
+                        )
+                            is false
+                    )
+                        continue;
+                    CheckMethod(methodSymbol);
                 }
-            }
-            else if (member is IMethodSymbol methodSymbol)
-            {
-                CheckMethod(methodSymbol);
             }
         }
     }
@@ -711,7 +772,7 @@ internal sealed class MapConfigInfo
         {
             _classInfo.Diagnostics.Report(
                 Descriptors.InvalidMapConfigConverterMemberName,
-                propertySymbol.Locations[0]
+                propertySymbol.GetSafeLocation()
             );
             return false;
         }
@@ -745,7 +806,7 @@ internal sealed class MapConfigInfo
         {
             _classInfo.Diagnostics.Report(
                 Descriptors.MapConfigCompositeInitializerCannotBeAnalyzed,
-                propertySymbol.Locations[0]
+                propertySymbol.GetSafeLocation()
             );
             return false;
         }
@@ -766,7 +827,7 @@ internal sealed class MapConfigInfo
         {
             _classInfo.Diagnostics.Report(
                 Descriptors.MapConfigCompositeInitializerCannotBeAnalyzed,
-                propertySymbol.Locations[0]
+                propertySymbol.GetSafeLocation()
             );
             return false;
         }
@@ -783,7 +844,7 @@ internal sealed class MapConfigInfo
         {
             _classInfo.Diagnostics.Report(
                 Descriptors.InvalidMapConfigCompositeMemberNames,
-                propertySymbol.Locations[0]
+                propertySymbol.GetSafeLocation()
             );
             return false;
         }
@@ -811,7 +872,7 @@ internal sealed class MapConfigInfo
         {
             _classInfo.Diagnostics.Report(
                 Descriptors.MapConfigActionCannotHaveParameters,
-                methodSymbol.Locations[0]
+                methodSymbol.GetSafeLocation()
             );
             return;
         }
@@ -820,7 +881,7 @@ internal sealed class MapConfigInfo
         {
             _classInfo.Diagnostics.Report(
                 Descriptors.MapConfigActionMethodInaccessible,
-                methodSymbol.Locations[0]
+                methodSymbol.GetSafeLocation()
             );
             return;
         }
@@ -840,7 +901,7 @@ internal sealed class MapConfigInfo
             {
                 _classInfo.Diagnostics.Report(
                     Descriptors.InvalidMapConfigActionMemberName,
-                    methodSymbol.Locations[0]
+                    methodSymbol.GetSafeLocation()
                 );
                 return;
             }
@@ -864,7 +925,7 @@ internal sealed class MapConfigInfo
             {
                 _classInfo.Diagnostics.Report(
                     Descriptors.DuplicateMapConfigActionForMember,
-                    methodSymbol.Locations[0]
+                    methodSymbol.GetSafeLocation()
                 );
             }
         }
@@ -884,28 +945,4 @@ internal class MapActionInfo
     public Dictionary<string, IMethodSymbol> BeforePropertyActions { get; } = [];
     public Dictionary<string, IMethodSymbol> AfterPropertyActions { get; } = [];
     public Dictionary<string, IMethodSymbol> ReplacePropertyActions { get; } = [];
-}
-
-internal readonly struct PropertyPair(string sourceProperty, string targetProperty)
-    : IEquatable<PropertyPair>
-{
-    public readonly string SourceProperty { get; } = sourceProperty;
-    public readonly string TargetProperty { get; } = targetProperty;
-
-    #region IEquatable
-    public override int GetHashCode()
-    {
-        return HashCodeHelper.Combine(SourceProperty, TargetProperty);
-    }
-
-    public override bool Equals(object obj)
-    {
-        return Equals((PropertyPair)obj);
-    }
-
-    public bool Equals(PropertyPair other)
-    {
-        return SourceProperty == other.SourceProperty && TargetProperty == other.TargetProperty;
-    }
-    #endregion
 }

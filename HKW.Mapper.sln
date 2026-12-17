@@ -7,11 +7,10 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "HKW.Mapper", "HKW.Mapper\HK
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{0E9290DE-4BF2-462F-956B-9456FF298F94}"
 	ProjectSection(SolutionItems) = preProject
-		.editorconfig = .editorconfig
 		Directory.Build.props = Directory.Build.props
 	EndProjectSection
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HKW.MapperTest", "HKW.MapperTest\HKW.MapperTest.csproj", "{F364F68A-AED4-4DED-B52A-76F84FF7AE0D}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HKW.Mapper.Tests", "HKW.Mapper.Tests\HKW.Mapper.Tests.csproj", "{F364F68A-AED4-4DED-B52A-76F84FF7AE0D}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HKW.Mapper.Generators", "HKW.Mapper.Generators\HKW.Mapper.Generators.csproj", "{F12128D5-A5E8-4657-9634-E67C847EA13C}"
 EndProject

@@ -66,9 +66,8 @@ internal sealed class CreationMethodFinalizer
                 continue;
             }
 
-            var initializer = BuildObjectInitializer(mapTarget);
             var arguments = constructor.Parameters.Select(GetConstructorArgument).ToArray();
-            var creation = $"new {targetTypeName}({string.Join(", ", arguments)}){initializer}";
+            var initializer = BuildObjectInitializer(mapTarget, useRequiredDefaults: true);
             if (constructor.Parameters.Length == 0)
             {
                 if (mapTarget.TargetType.IsReferenceType)
@@ -79,14 +78,15 @@ internal sealed class CreationMethodFinalizer
                     );
                     mapTarget.MapToMethod.Contents.Insert(
                         0,
-                        $"{MapTargetInfo.TargetParamName} ??= {creation};"
+                        $"{MapTargetInfo.TargetParamName} ??= new {targetTypeName}({string.Join(", ", arguments)}){initializer};"
                     );
                 }
                 else if (mapTarget.CreationInitializers.Count > 0)
                 {
                     mapTarget.MapToMethod.Contents.Insert(
                         0,
-                        $"{MapTargetInfo.TargetParamName} = {creation};"
+                        $"if (global::System.Collections.Generic.EqualityComparer<{targetTypeName}>.Default.Equals({MapTargetInfo.TargetParamName}, default)) "
+                            + $"{MapTargetInfo.TargetParamName} = new {targetTypeName}({string.Join(", ", arguments)}){initializer};"
                     );
                 }
                 continue;
@@ -140,7 +140,13 @@ internal sealed class CreationMethodFinalizer
             method.Contents.Add(
                 $"if ({MapTargetInfo.TargetParamName} is not null) throw new global::System.ArgumentException(\"A target instance cannot be supplied when constructor arguments are used.\", nameof({MapTargetInfo.TargetParamName}));"
             );
-            method.Contents.Add($"var mappedTarget = {creation};");
+            var requiredSafeInitializer = BuildObjectInitializer(
+                mapTarget,
+                useRequiredDefaults: true
+            );
+            method.Contents.Add(
+                $"var mappedTarget = new {targetTypeName}({string.Join(", ", arguments)}){requiredSafeInitializer};"
+            );
             method.Contents.Add(
                 mapTarget.ConfigInfo?.MapTo.IsAsync is true
                     ? $"return await {mapTarget.MapToName}({MapTargetInfo.SourceParamName}, mappedTarget);"
@@ -150,15 +156,30 @@ internal sealed class CreationMethodFinalizer
         }
     }
 
-    private static string BuildObjectInitializer(MapTargetInfo mapTarget) =>
+    private static string BuildObjectInitializer(
+        MapTargetInfo mapTarget,
+        bool useRequiredDefaults = false
+    ) =>
         mapTarget.CreationInitializers.Count == 0
             ? string.Empty
             : " { "
                 + string.Join(
                     ", ",
-                    mapTarget.CreationInitializers.Select(x => $"{x.Key} = {x.Value}")
+                    mapTarget.CreationInitializers.Select(x =>
+                        $"{x.Key} = {GetInitializerValue(mapTarget, x.Key, x.Value, useRequiredDefaults)}"
+                    )
                 )
                 + " }";
+
+    private static string GetInitializerValue(
+        MapTargetInfo mapTarget,
+        string memberName,
+        string value,
+        bool useRequiredDefaults
+    ) =>
+        useRequiredDefaults && mapTarget.CreationRequiredSettableMembers.Contains(memberName)
+            ? "default!"
+            : value;
 
     private static string GetConstructorParameterName(IParameterSymbol parameter) =>
         parameter.Name is MapTargetInfo.SourceParamName or MapTargetInfo.TargetParamName

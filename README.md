@@ -163,7 +163,7 @@ public sealed class User
 )]
 public sealed class User : UserBase;
 
-public sealed class UserMapperConfig : MapperConfig<User, UserDto>
+public sealed class UserMapperConfig : MapperConfigBase<User, UserDto>
 {
     public UserMapperConfig(User source, UserDto target)
         : base(source, target) { }
@@ -299,7 +299,7 @@ public MapConfigCompositeMemberConverter<Range, (int Low, int High)> RangeConver
 `FieldName` 也可以是任意深度的点分目标成员路径。生成器从目标类型开始逐段解析属性或字段，并直接生成成员访问表达式：
 
 ```csharp
-[MapTarget(typeof(UserDto))]
+[MapTarget(typeof(UserDto), MapFields = true)]
 public sealed class User
 {
     [MapField(typeof(UserDto), "Address.City.Name")]
@@ -342,7 +342,7 @@ public sealed class NumberDto
 
 ### 配置类转换器
 
-需要为映射对集中管理转换逻辑时，可以传入继承自 `MapperConfig<TSource, TTarget>` 的配置类：
+需要为映射对集中管理转换逻辑时，可以传入继承自 `MapperConfigBase<TSource, TTarget>` 的配置类：
 
 ```csharp
 [MapTarget(typeof(OrderDto), typeof(OrderMapperConfig))]
@@ -356,7 +356,7 @@ public sealed class OrderDto
     public int Amount { get; set; }
 }
 
-public sealed class OrderMapperConfig : MapperConfig<Order, OrderDto>
+public sealed class OrderMapperConfig : MapperConfigBase<Order, OrderDto>
 {
     public OrderMapperConfig(Order source, OrderDto target)
         : base(source, target) { }
@@ -414,10 +414,10 @@ public sealed class RangeDto
 读取目标属性、组成元组并调用 `ConvertBack`。两个方向都会通过 `MapCompositeConvertArgs`
 传入原始源对象、目标对象、源属性名以及有序目标属性名。目标属性声明顺序是映射契约的一部分。
 
-也可以在 `MapperConfig<TSource, TTarget>` 中使用统一的复合成员配置转换器，无需在源成员上添加特性。源成员及每个目标成员均可独立为属性或字段：
+也可以在 `MapperConfigBase<TSource, TTarget>` 中使用统一的复合成员配置转换器，无需在源成员上添加特性。源成员及每个目标成员均可独立为属性或字段：
 
 ```csharp
-public sealed class RangeMapperConfig : MapperConfig<RangeModel, RangeDto>
+public sealed class RangeMapperConfig : MapperConfigBase<RangeModel, RangeDto>
 {
     public RangeMapperConfig(RangeModel source, RangeDto target)
         : base(source, target) { }
@@ -462,12 +462,14 @@ public sealed class User
 - `Reference`：允许直接复制引用
 - `ConstructFromSelf`：使用目标类型可用的自身构造函数创建新对象
 
+同类型集合元素会采用直接赋值，不会隐式深拷贝；这意味着 `List<MyModel>` 到 `List<MyModel>` 的集合映射会复制元素引用。若需要对象深拷贝，应为元素类型声明独立映射、使用不同元素类型，或提供自定义转换器。
+
 ## 映射生命周期配置
 
 配置类的方法可以使用以下特性参与映射流程：
 
 ```csharp
-public sealed class OrderMapperConfig : MapperConfig<Order, OrderDto>
+public sealed class OrderMapperConfig : MapperConfigBase<Order, OrderDto>
 {
     public OrderMapperConfig(Order source, OrderDto target)
         : base(source, target) { }
@@ -517,11 +519,11 @@ public sealed class OrderMapperConfig : MapperConfig<Order, OrderDto>
 | 设置 `TargetName = "Custom"` | `MapToCustom`、`MapFromCustom` |
 | 异步配置动作 | 额外生成对应的 `MapTo...Async`、`MapFrom...Async` |
 
-映射方法接收一个已创建的目标对象并写入其属性，同时返回该目标对象。目标类型支持无参初始化时，`MapToXxx()` 会创建并返回目标对象。
+映射方法接收一个目标对象并写入其属性，同时返回该目标对象。目标类型支持无参初始化时，可以将可空目标参数设为 `null`，例如 `MapToXxx((Target?)null)`；生成的方法会创建并返回目标对象。
 
 ## 映射方向和边界
 
-可以通过 `[MapTarget(typeof(UserDto), Direction = MapDirections.To)]` 只生成源到目标方法，也可以使用 `MapDirections.From` 或默认的 `MapDirections.Both`。数组、`IList<T>`、`IDictionary<TKey, TValue>` 和 `ISet<T>` 会分别生成专用映射代码；集合目标需要可写、可清空并支持添加元素。嵌套对象要求子类型存在对应的 `[MapTarget]` 映射，并且目标可无参初始化；嵌套映射的 To/From 方向分别检查。多态映射仅对编译期已声明的具体源/目标映射生成分派代码，不会通过反射发现未知派生类型。
+可以通过 `[MapTarget(typeof(UserDto), Direction = MapDirections.To)]` 只生成源到目标方法，也可以使用 `MapDirections.From` 或默认的 `MapDirections.Both`。数组、`IList<T>`、`IDictionary<TKey, TValue>` 和 `ISet<T>` 会分别生成专用映射代码；集合目标需要可写、可清空并支持添加元素。接口集合为 `null` 时会分别创建 `List<T>`、`Dictionary<TKey, TValue>` 或 `HashSet<T>`。集合元素可使用编译期已声明的 `[MapTarget]` 或 `[MapSource]` 映射递归创建，但普通非集合成员不会自动映射嵌套对象；不支持运行时多态分派。
 
 ## 从源码构建
 

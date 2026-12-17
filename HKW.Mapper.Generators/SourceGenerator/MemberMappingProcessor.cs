@@ -74,8 +74,8 @@ internal sealed class MemberMappingProcessor
             {
                 _context.ClassInfo.Diagnostics.Report(
                     Descriptors.MemberMappingTargetNotFound,
-                    attribute.ApplicationSyntaxReference!.SyntaxTree.GetLocation(
-                        attribute.ApplicationSyntaxReference.Span
+                    attribute.GetSafeLocation(
+                        propertySymbol.GetSafeLocation(mapTarget.MapTargetLocation)
                     ),
                     targetName
                 );
@@ -85,7 +85,7 @@ internal sealed class MemberMappingProcessor
         var memberIgnoreAttribute = matchingAttributes.FirstOrDefault(IsMemberIgnoreAttribute);
         if (ignoreAttribute is not null || ignoredByList || memberIgnoreAttribute is not null)
         {
-            TrackIgnoredRequiredTargetMember(mapTarget, propertySymbol);
+            TrackIgnoredRequiredTargetMember(mapTarget, propertySymbol, matchingAttributes);
             var hasMappingConflict =
                 targetCompositeAttributes.Length > 0
                 || matchingAttributes.Any(x => x != memberIgnoreAttribute)
@@ -94,13 +94,11 @@ internal sealed class MemberMappingProcessor
                 || HasConfigMapping(mapTarget, propertySymbol);
             if (hasMappingConflict)
             {
-                var location = ignoreAttribute?.ApplicationSyntaxReference?.SyntaxTree.GetLocation(
-                    ignoreAttribute.ApplicationSyntaxReference.Span
-                )
-                    ?? memberIgnoreAttribute?.ApplicationSyntaxReference?.SyntaxTree.GetLocation(
-                        memberIgnoreAttribute.ApplicationSyntaxReference.Span
-                    )
+                var location = ignoreAttribute?.GetSafeLocation()
+                    ?? memberIgnoreAttribute?.GetSafeLocation()
                     ?? GetListIgnoreLocation(mapTarget, propertySymbol);
+                if (location == Location.None)
+                    location = GetListIgnoreLocation(mapTarget, propertySymbol);
                 var conflictKey =
                     $"{mapTarget.TargetName}:{propertySymbol.IsField}:{propertySymbol.Name}";
                 if (_context.ReportedIgnoreConflicts.Add(conflictKey))
@@ -122,10 +120,10 @@ internal sealed class MemberMappingProcessor
             )
         )
         {
-            var syntaxReference = targetCompositeAttributes[0].ApplicationSyntaxReference!;
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.CompositeMappingOverridesRegularMapping,
-                syntaxReference.SyntaxTree.GetLocation(syntaxReference.Span)
+                targetCompositeAttributes[0]
+                    .GetSafeLocation(propertySymbol.GetSafeLocation(mapTarget.MapTargetLocation))
             );
         }
         if (
@@ -141,7 +139,10 @@ internal sealed class MemberMappingProcessor
             foreach (var attribute in compositeAttributes)
             {
                 if (_actions.GetCompositePropertyTargetName(attribute) == mapTarget.TargetName)
-                    _actions.ReportConfigConverterOverridesAttribute(attribute);
+                    _actions.ReportConfigConverterOverridesAttribute(
+                        attribute,
+                        propertySymbol.GetSafeLocation(mapTarget.MapTargetLocation)
+                    );
             }
             return;
         }
@@ -167,7 +168,7 @@ internal sealed class MemberMappingProcessor
         {
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.MemberMappingTargetAmbiguous,
-                propertySymbol.Locations[0],
+                propertySymbol.GetSafeLocation(mapTarget.MapTargetLocation),
                 propertySymbol.Name
             );
             return;
@@ -231,20 +232,21 @@ internal sealed class MemberMappingProcessor
         if (targetProperty is null)
             return;
 
-        var mapToCondition = MemberConditionBuilder.GetCondition(attributeInfo, "MapToCondition");
-        var mapFromCondition = MemberConditionBuilder.GetCondition(
-            attributeInfo,
-            "MapFromCondition"
-        );
+        var mapToCondition = hasConfigConverter
+            ? MapMemberCondition.None
+            : MemberConditionBuilder.GetCondition(attributeInfo, "MapToCondition");
+        var mapFromCondition = hasConfigConverter
+            ? MapMemberCondition.None
+            : MemberConditionBuilder.GetCondition(attributeInfo, "MapFromCondition");
         if (
             mapToCondition is not MapMemberCondition.None
             && direction.HasFlag(MapDirections.To)
             && (targetProperty.IsInitOnly || targetProperty.IsRequired)
         )
         {
-            var location = attributeData?.ApplicationSyntaxReference?.SyntaxTree.GetLocation(
-                attributeData.ApplicationSyntaxReference.Span
-            ) ?? propertySymbol.Locations[0];
+            var location = attributeData.GetSafeLocation(
+                propertySymbol.GetSafeLocation(mapTarget.MapTargetLocation)
+            );
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.ConditionalTargetMemberCannotBeInitialized,
                 location,
@@ -269,14 +271,24 @@ internal sealed class MemberMappingProcessor
         var mapToContentStart = mapTarget.MapToMethod.Contents.Count;
         var mapFromContentStart = mapTarget.MapFromMethod.Contents.Count;
         _actions.AddBeforePropertyAction(mapTarget, propertySymbol);
+        var mapToBodyStart = mapTarget.MapToMethod.Contents.Count;
+        var mapFromBodyStart = mapTarget.MapFromMethod.Contents.Count;
         if (_converters.TryUseConfigMemberConverter(mapTarget, sourceProperty, targetProperty))
         {
             if (
-                attributeInfo?.TryGetParam<INamedTypeSymbol>("ConverterType", out var converterType)
-                    is true
-                && converterType is not null
+                attributeData is not null
+                && (
+                    hasAttributeConverter
+                    || MemberConditionBuilder.GetCondition(attributeInfo, "MapToCondition")
+                        is not MapMemberCondition.None
+                    || MemberConditionBuilder.GetCondition(attributeInfo, "MapFromCondition")
+                        is not MapMemberCondition.None
+                )
             )
-                _actions.ReportConfigConverterOverridesAttribute(attributeData!);
+                _actions.ReportConfigConverterOverridesAttribute(
+                    attributeData,
+                    propertySymbol.GetSafeLocation(mapTarget.MapTargetLocation)
+                );
         }
         else if (
             _converters.TryUsePropertyConverter(
@@ -290,7 +302,12 @@ internal sealed class MemberMappingProcessor
         {
             MapProperty(mapTarget, sourceProperty, attributeInfo, targetProperty);
         }
-        _actions.TryReplacePropertyAction(mapTarget, propertySymbol);
+        _actions.TryReplacePropertyAction(
+            mapTarget,
+            propertySymbol,
+            mapToBodyStart,
+            mapFromBodyStart
+        );
         MemberConditionBuilder.WrapMapping(
             mapTarget.MapToMethod.Contents,
             mapToContentStart,
@@ -312,7 +329,8 @@ internal sealed class MemberMappingProcessor
                 mapTarget,
                 targetProperty,
                 propertySymbol,
-                mapToContentStart
+                mapToContentStart,
+                _actions.HasToLifecycleActions(mapTarget, propertySymbol)
             );
         }
         _actions.RemoveInitOnlySourceMapFrom(
@@ -342,10 +360,10 @@ internal sealed class MemberMappingProcessor
         if (mapType is MapPropertyType.ConstructFromSelf)
         {
             mapTarget.MapToMethod.Contents.Add(
-                $"{MapTargetInfo.TargetParamName}.{targetProperty.AccessPath} = new({MapTargetInfo.SourceParamName}.{propertySymbol.AccessPath});"
+                $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath} = new({MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath});"
             );
             mapTarget.MapFromMethod.Contents.Add(
-                $"{MapTargetInfo.SourceParamName}.{propertySymbol.AccessPath} = new({MapTargetInfo.TargetParamName}.{targetProperty.AccessPath});"
+                $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath} = new({MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath});"
             );
             return;
         }
@@ -361,7 +379,7 @@ internal sealed class MemberMappingProcessor
             // 如果当前属性类型与目标属性类型不一样, 则异常
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.TargetMemberTypeIncompatible,
-                propertySymbol.Locations[0],
+                propertySymbol.GetSafeLocation(mapTarget.MapTargetLocation),
                 targetProperty.ToString()
             );
             return;
@@ -372,10 +390,10 @@ internal sealed class MemberMappingProcessor
             {
                 // 如果实现了 ICloneable, 则克隆
                 mapTarget.MapToMethod.Contents.Add(
-                    $"{MapTargetInfo.TargetParamName}.{targetProperty.AccessPath} = ({propertySymbol.Type.GetGlobalFullName()}){MapTargetInfo.SourceParamName}.{propertySymbol.AccessPath}?.{nameof(ICloneable.Clone)}()!;"
+                    $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath} = ({propertySymbol.Type.GetGlobalFullName()}){MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath}?.{nameof(ICloneable.Clone)}()!;"
                 );
                 mapTarget.MapFromMethod.Contents.Add(
-                    $"{MapTargetInfo.SourceParamName}.{propertySymbol.AccessPath} = ({targetProperty.Type.GetGlobalFullName()}){MapTargetInfo.TargetParamName}.{targetProperty.AccessPath}?.{nameof(ICloneable.Clone)}()!;"
+                    $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath} = ({targetProperty.Type.GetGlobalFullName()}){MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}?.{nameof(ICloneable.Clone)}()!;"
                 );
                 return;
             }
@@ -384,7 +402,7 @@ internal sealed class MemberMappingProcessor
                 // 如果是引用类型, 则错误
                 _context.ClassInfo.Diagnostics.Report(
                     Descriptors.SourceMemberIsReferenceType,
-                    propertySymbol.Locations[0],
+                    propertySymbol.GetSafeLocation(mapTarget.MapTargetLocation),
                     $"{mapTarget.SourceType.Name}.{propertySymbol.Name}"
                 );
                 return;
@@ -393,10 +411,10 @@ internal sealed class MemberMappingProcessor
 
         // 正常赋值
         mapTarget.MapToMethod.Contents.Add(
-            $"{MapTargetInfo.TargetParamName}.{targetProperty.AccessPath} = {MapTargetInfo.SourceParamName}.{propertySymbol.AccessPath};"
+            $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath} = {MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath};"
         );
         mapTarget.MapFromMethod.Contents.Add(
-            $"{MapTargetInfo.SourceParamName}.{propertySymbol.AccessPath} = {MapTargetInfo.TargetParamName}.{targetProperty.AccessPath};"
+            $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath} = {MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath};"
         );
     }
 
@@ -435,16 +453,34 @@ internal sealed class MemberMappingProcessor
 
     private static void TrackIgnoredRequiredTargetMember(
         MapTargetInfo mapTarget,
-        MapMemberInfo sourceMember
+        MapMemberInfo sourceMember,
+        List<AttributeData> matchingAttributes
     )
     {
-        if (
-            mapTarget.MemberByName.TryGetValue(sourceMember.Name, out var targetMember) is false
-            || targetMember.IsRequired is false
-        )
-            return;
+        var candidateNames = new HashSet<string>(StringComparer.Ordinal) { sourceMember.Name };
+        var targetMemberParameter = sourceMember.IsField ? "FieldName" : "PropertyName";
+        foreach (var attribute in matchingAttributes)
+        {
+            var info = new AttributeInfo(attribute);
+            if (
+                info.TryGetParam<string>(targetMemberParameter, out var renamedTarget)
+                && string.IsNullOrWhiteSpace(renamedTarget) is false
+            )
+            {
+                candidateNames.Add(renamedTarget);
+            }
+        }
 
-        mapTarget.IgnoredRequiredTargetMembers.Add(targetMember.Name);
+        foreach (var candidateName in candidateNames)
+        {
+            if (
+                mapTarget.MemberByName.TryGetValue(candidateName, out var targetMember)
+                && targetMember.IsRequired
+            )
+            {
+                mapTarget.IgnoredRequiredTargetMembers.Add(targetMember.Name);
+            }
+        }
     }
 
     private static bool TryMapNullableProperty(
@@ -458,8 +494,8 @@ internal sealed class MemberMappingProcessor
         if (sourceType.SymbolEquals(targetType) is false)
             return false;
 
-        var source = $"{MapTargetInfo.SourceParamName}.{sourceProperty.AccessPath}";
-        var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.AccessPath}";
+        var source = $"{MapTargetInfo.SourceParamName}.{sourceProperty.EscapedAccessPath}";
+        var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}";
         var sourceNullable = ConverterMappingProcessor.IsNullable(sourceProperty.Type);
         var targetNullable = ConverterMappingProcessor.IsNullable(targetProperty.Type);
         var toExpression =

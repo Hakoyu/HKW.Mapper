@@ -7,6 +7,24 @@ namespace HKW.Mapper.SourceGenerator;
 
 internal sealed class ClassSourceWriter
 {
+    internal static string BuildExtensionClassName(INamedTypeSymbol classSymbol)
+    {
+        var baseName = classSymbol
+            .ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat)
+            .Replace('.', '_');
+        if (
+            baseName.IndexOf('_') >= 0
+            && classSymbol.ContainingNamespace.ToDisplayString().IndexOf('_') >= 0
+        )
+        {
+            var hash = HashCodeHelper.ComputeDeterministicStringHash(
+                classSymbol.GetGlobalFullName(includeNullability: false)
+            );
+            return $"{baseName}_{hash:x8}MapExtensions";
+        }
+        return $"{baseName}MapExtensions";
+    }
+
     public static GeneratedFileOutput Build(ClassInfo classInfo)
     {
         var outputNamespace = classInfo.UsesExternalContainer
@@ -17,10 +35,10 @@ internal sealed class ClassSourceWriter
             )
             : "HKW.Mapper";
 
-        var declarationSyntax = classInfo.OutputContainerSyntax ?? classInfo.ClassSyntax!;
+        var accessibilitySymbol = classInfo.OutputContainerSymbol ?? classInfo.ClassSymbol;
         var className = classInfo.UsesExternalContainer
             ? classInfo.OutputContainerSymbol!.Name
-            : $"{classInfo.ClassSymbol.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat).Replace('.', '_')}MapExtensions";
+            : BuildExtensionClassName(classInfo.ClassSymbol);
 
         var typeInfo = new ObjectGenerateInfo(
             className,
@@ -29,14 +47,12 @@ internal sealed class ClassSourceWriter
                 : ObjectGenerateType.StaticClass
         )
         {
-            Accessibility = declarationSyntax.Modifiers.GetAccessibility(),
+            Accessibility = accessibilitySymbol.GetEffectiveAccessibility(),
             AddDefaultAttributes = false,
         };
 
         foreach (var converter in classInfo.MapConverters)
             typeInfo.Members.Add(converter);
-        foreach (var config in classInfo.MapConfigs)
-            typeInfo.Members.Add(config);
         foreach (var mapTarget in classInfo.MapTargets)
         {
             if (mapTarget.Direction.HasFlag(MapDirections.To))
@@ -69,7 +85,7 @@ internal sealed class ClassSourceWriter
             writer.Indent--;
             writer.WriteLine("}");
         }
-        
+
         return new GeneratedFileOutput(BuildHintName(classInfo), stringStream.ToString());
     }
 

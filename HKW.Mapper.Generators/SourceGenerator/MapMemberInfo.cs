@@ -29,6 +29,8 @@ internal sealed class MapMemberInfo : IEquatable<MapMemberInfo>
     public ITypeSymbol Type { get; }
     public string Name => Symbol.Name;
     public string AccessPath { get; }
+    public string EscapedAccessPath => GeneratorExtensions.EscapeAccessPath(AccessPath);
+    public string EscapedName => GeneratorExtensions.EscapeIdentifier(Name);
     public bool IsField => Symbol is IFieldSymbol;
     public bool IsStatic => Symbol.IsStatic;
     public bool IsReadOnly { get; }
