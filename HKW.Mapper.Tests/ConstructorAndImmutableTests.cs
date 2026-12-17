@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+
 namespace HKW.Mapper.Tests;
 
 [TestClass]

@@ -90,7 +90,7 @@ internal sealed class ConverterMappingProcessor
                 propertySymbol.Type.GetName(),
                 targetProperty.Type.GetName()
             );
-            return false;
+            return true;
         }
         var convertName =
             $"{MapConfigInfo.ConfigName}.{GeneratorExtensions.EscapeIdentifier(data.Property.Name)}";
@@ -143,7 +143,7 @@ internal sealed class ConverterMappingProcessor
                 attrLocation,
                 targetProperty.ToString()
             );
-            return false;
+            return true;
         }
         if (
             converterType.IsInstantiableWithParameterlessConstructor(_context.ClassInfo.Compilation)
@@ -172,7 +172,7 @@ internal sealed class ConverterMappingProcessor
                 propertySymbol.Type.GetName(),
                 targetProperty.Type.GetName()
             );
-            return false;
+            return true;
         }
         _context.ClassInfo.AddConverters(converterType, out var fieldName);
         var sourceValue = ConvertExpression(

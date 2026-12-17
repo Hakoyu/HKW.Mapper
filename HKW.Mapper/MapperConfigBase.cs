@@ -6,11 +6,8 @@ namespace HKW.Mapper;
 /// 支持类型为 <see langword="string[]"/> 名称为 <see langword="IgnoreProperties"/> / <see langword="IgnoreFields"/> 并初始化集合的忽略成员属性
 /// </para>
 /// <para>
+/// 支持类型为 <see cref="MapConfigMemberConverter{TSourceValue,TTargetValue}"/> 的成员转换器属性和 <see cref="MapConfigCompositeMemberConverter{TSourceValue, TTargetValues}"/> 的组合成员转换器属性
 /// </para>
-/// 支持类型为 <see cref="MapConfigMemberConverter{TSourceValue,TTargetValue}"/> 的成员转换器属性
-/// <para>
-/// </para>
-/// 支持类型为 <see cref="MapConfigCompositeMemberConverter{TSourceValue, TTargetValues}"/> 的组合成员转换器属性
 /// <para>
 /// 支持标记 <see cref="MapToConfigActionAttribute"/> 或 <see cref="MapFromConfigActionAttribute"/> 的映射行动方法
 /// </para>

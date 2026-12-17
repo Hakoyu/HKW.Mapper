@@ -11,7 +11,7 @@ public sealed class MapPropertyAttribute : Attribute
     /// <inheritdoc/>
     /// <param name="TargetType">目标类型</param>
     public MapPropertyAttribute(Type TargetType)
-        : this(TargetType.Name)
+        : this((TargetType ?? throw new ArgumentNullException(nameof(TargetType))).Name)
     {
         this.TargetType = TargetType;
     }
@@ -27,7 +27,10 @@ public sealed class MapPropertyAttribute : Attribute
     /// <param name="TargetType">目标类型</param>
     /// <param name="PropertyName">属性名称</param>
     public MapPropertyAttribute(Type TargetType, string PropertyName)
-        : this(TargetType.Name, PropertyName)
+        : this(
+            (TargetType ?? throw new ArgumentNullException(nameof(TargetType))).Name,
+            PropertyName
+        )
     {
         this.TargetType = TargetType;
     }

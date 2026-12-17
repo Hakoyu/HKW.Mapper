@@ -1949,6 +1949,273 @@ public sealed class DescriptorsTests
         );
     }
 
+    [TestMethod]
+    public void MAP0034_ReportsStaticSourcePathSegment()
+    {
+        AssertDiagnostic(
+            "MAP0034",
+            DiagnosticSeverity.Error,
+            "Anchor",
+            ["Anchor.StaticText", "is static"],
+            """
+            [MapTarget(typeof(Target))]
+            public sealed class Source
+            {
+                [MapProperty(typeof(Target), nameof(Target.Text), SourcePath = "Anchor.StaticText")]
+                public Node Anchor { get; set; } = new();
+            }
+
+            public sealed class Node
+            {
+                public static string StaticText { get; set; } = string.Empty;
+            }
+
+            public sealed class Target
+            {
+                public string Text { get; set; } = string.Empty;
+            }
+            """
+        );
+    }
+
+    [TestMethod]
+    public void MAP0043_ReportsInitOnlyTargetWithConverter()
+    {
+        AssertDiagnostic(
+            "MAP0043",
+            DiagnosticSeverity.Error,
+            "Value",
+            ["Value", "object initializer"],
+            """
+            [MapTarget(typeof(Target), Direction = MapDirections.To)]
+            public sealed class Source
+            {
+                [MapProperty(typeof(Target), typeof(IntToStringConverter))]
+                public int Value { get; set; }
+            }
+
+            public sealed class Target
+            {
+                public string Value { get; init; } = string.Empty;
+            }
+
+            public sealed class IntToStringConverter : IMapConverter<int, string>
+            {
+                public string Convert(int value, MapConvertArgs args) => value.ToString();
+                public int ConvertBack(string value, MapConvertArgs args) => int.Parse(value);
+            }
+            """
+        );
+    }
+
+    [TestMethod]
+    public void MAP0043_ReportsInitOnlyTargetWithConfigConverter()
+    {
+        AssertDiagnostic(
+            "MAP0043",
+            DiagnosticSeverity.Error,
+            "Value",
+            ["Value", "object initializer"],
+            """
+            [MapTarget(typeof(Target), typeof(Config), Direction = MapDirections.To)]
+            public sealed class Source
+            {
+                public int Value { get; set; }
+            }
+
+            public sealed class Target
+            {
+                public string Value { get; init; } = string.Empty;
+            }
+
+            public sealed class Config : MapperConfigBase<Source, Target>
+            {
+                public Config(Source source, Target target) : base(source, target) { }
+                public MapConfigMemberConverter<int, string> ValueConverter { get; } =
+                    new(nameof(Source.Value), (v, _) => v.ToString(), (v, _) => int.Parse(v));
+            }
+            """
+        );
+    }
+
+    [TestMethod]
+    public void MAP0048_ReportsCrossContainerDuplicateMapSourceTargetName()
+    {
+        var diagnostics = RunGenerator(
+            WithUsings(
+                """
+                public sealed class Source { public int Value { get; set; } }
+                public sealed class Target { public int Value { get; set; } }
+
+                [MapSource(typeof(Source), typeof(Target))]
+                public static partial class FirstContainer;
+
+                [MapSource(typeof(Source), typeof(Target))]
+                public static partial class SecondContainer;
+                """
+            )
+        );
+        Assert.IsTrue(diagnostics.Any(x => x.Id == "MAP0048"));
+    }
+
+    [TestMethod]
+    public void MAP0008_ReportsNullableReferenceTypeToNonNullableTarget()
+    {
+        AssertDiagnostic(
+            "MAP0008",
+            DiagnosticSeverity.Error,
+            "Child",
+            ["Source.Child", "reference type"],
+            """
+            #nullable enable
+            [MapTarget(typeof(Target))]
+            public sealed class Source
+            {
+                public Child? Child { get; set; }
+            }
+
+            public sealed class Target
+            {
+                public Child Child { get; set; } = new();
+            }
+
+            public sealed class Child
+            {
+                public int Id { get; set; }
+            }
+            """
+        );
+    }
+
+    [TestMethod]
+    public void MAP0010_DoesNotCascadeIntoMAP0005()
+    {
+        var diagnostics = RunGenerator(
+            WithUsings(
+                """
+                [MapTarget(typeof(Target))]
+                public sealed class Source
+                {
+                    [MapProperty(typeof(Target), typeof(BadConverter))]
+                    public int Value { get; set; }
+                }
+
+                public sealed class Target
+                {
+                    public string Value { get; set; } = string.Empty;
+                }
+
+                public sealed class BadConverter : IMapConverter<double, string>
+                {
+                    public string Convert(double value, MapConvertArgs args) => value.ToString();
+                    public double ConvertBack(string value, MapConvertArgs args) => double.Parse(value);
+                }
+                """
+            )
+        );
+        Assert.IsTrue(diagnostics.Any(x => x.Id == "MAP0010"));
+        Assert.IsFalse(diagnostics.Any(x => x.Id == "MAP0005"));
+    }
+
+    [TestMethod]
+    public void NonPartialMapSourceContainer_DoesNotPolluteNestedCollectionMapping()
+    {
+        var source = WithUsings(
+            """
+            using System.Collections.Generic;
+            public sealed class ItemSource { public int Value { get; set; } }
+            public sealed class ItemTarget { public int Value { get; set; } }
+
+            [MapSource(typeof(ItemSource), typeof(ItemTarget))]
+            public static class InvalidNonPartialMappings { }
+
+            [MapTarget(typeof(HolderTarget))]
+            public sealed class HolderSource
+            {
+                public List<ItemSource> Items { get; set; } = [];
+            }
+
+            public sealed class HolderTarget
+            {
+                public List<ItemTarget> Items { get; set; } = [];
+            }
+            """
+        );
+        var diagnostics = RunGenerator(source);
+        Assert.IsTrue(diagnostics.Any(x => x.Id == "MAP0047"));
+        Assert.IsTrue(diagnostics.Any(x => x.Id == "MAP0005"));
+    }
+
+    [TestMethod]
+    public void AbstractNestedTarget_DoesNotGenerateAbstractInstantiation()
+    {
+        var source = WithUsings(
+            """
+            using System.Collections.Generic;
+            [MapTarget(typeof(AbstractItemTarget), Direction = MapDirections.To)]
+            public sealed class ConcreteItemSource { public int Value { get; set; } }
+            public abstract class AbstractItemTarget { public int Value { get; set; } }
+
+            [MapTarget(typeof(HolderTarget), Direction = MapDirections.To)]
+            public sealed class HolderSource
+            {
+                public List<ConcreteItemSource> Items { get; set; } = [];
+            }
+
+            public sealed class HolderTarget
+            {
+                public List<AbstractItemTarget> Items { get; set; } = [];
+            }
+            """
+        );
+        var diagnostics = RunGenerator(source);
+        Assert.IsTrue(diagnostics.Any(x => x.Id == "MAP0005"));
+    }
+
+    [TestMethod]
+    public void NullableValueTypeIntermediatePath_ReportsNotWritableOnWriteDirection()
+    {
+        AssertDiagnostic(
+            "MAP0032",
+            DiagnosticSeverity.Error,
+            "Code",
+            ["Box", "Box.Code"],
+            """
+            [MapTarget(typeof(Target), Direction = MapDirections.To)]
+            public sealed class Source
+            {
+                [MapProperty(typeof(Target), "Box.Code")]
+                public int Code { get; set; }
+            }
+
+            public struct InnerBox { public int Code { get; set; } }
+            public sealed class Target { public InnerBox? Box { get; set; } }
+            """
+        );
+    }
+
+    [TestMethod]
+    public void MultiDimensionalArray_DoesNotGenerateInvalidOneDimensionalLoop()
+    {
+        var diagnostics = RunGenerator(
+            WithUsings(
+                """
+                [MapTarget(typeof(Target))]
+                public sealed class Source
+                {
+                    public int[,] Matrix { get; set; } = new int[1, 1];
+                }
+
+                public sealed class Target
+                {
+                    public int[,] Matrix { get; set; } = new int[1, 1];
+                }
+                """
+            )
+        );
+        Assert.IsFalse(diagnostics.Any(x => x.Severity == DiagnosticSeverity.Error));
+    }
+
     private static string Basic(
         string sourceProperty,
         string targetProperty,

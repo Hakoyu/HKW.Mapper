@@ -243,7 +243,7 @@ public string? DisplayName { get; set; }
 
 `Source` 和 `Target` 始终表示 `[MapTarget]` 声明中的原始源、目标角色，不会因 `MapTo` 或 `MapFrom` 方向而交换。因此，上例的 `MapFromCondition` 仅在 `source.DisplayName` 为 null 时把目标值写回。引用类型检查 null；值类型（包括 `Nullable<T>`）与 `default(T)` 比较。
 
-复合映射的 Target 条件会同时检查全部目标成员：`TargetIsDefault` 仅在所有目标成员都为空/default 时成立，`TargetIsNotDefault` 是该整体条件的逻辑取反。条件不成立时不会调用转换器，也不会执行该成员的赋值或集合更新。条件式 `MapTo` 无法表示为对象初始化器中的 `init`/`required` 赋值，此时生成器报告 `MAP0046` 并跳过该方向。
+复合映射的 Target 条件会同时检查全部目标成员：`TargetIsDefault` 仅在所有目标成员都为空/default 时成立，`TargetIsNotDefault` 是该整体条件的逻辑取反。条件不成立时会跳过整段成员映射，包括 `BeforeProperty`、转换器/赋值或集合更新以及 `AfterProperty`。条件式 `MapTo` 无法表示为对象初始化器中的 `init`/`required` 赋值，此时生成器报告 `MAP0046` 并跳过该方向。同样，`init` 目标成员若依赖需要目标实例或配置对象的转换器（`IMapConverter` / `MapConfigMemberConverter`），无法在对象初始化器中求值，生成器会报告 `MAP0043`。
 
 ## 字段配置
 
@@ -507,7 +507,7 @@ public sealed class OrderMapperConfig : MapperConfigBase<Order, OrderDto>
 }
 ```
 
-`MapToConfigAction` 作用于源到目标，`MapFromConfigAction` 作用于目标到源。配置方法可以返回 `Task`；当对应映射流程包含异步配置方法时，源生成器会同时生成 `MapTo...Async` 和 `MapFrom...Async` 方法。
+`MapToConfigAction` 作用于源到目标，`MapFromConfigAction` 作用于目标到源。配置方法可以返回 `Task` 或 `ValueTask`；当某个映射方向包含异步配置方法时，该方向生成的方法会替换为异步签名（`MapTo...Async` 或 `MapFrom...Async`）。
 
 ## 生成的方法规则
 
@@ -517,7 +517,7 @@ public sealed class OrderMapperConfig : MapperConfigBase<Order, OrderDto>
 | --- | --- |
 | 默认目标名称（`TargetName == TargetType.Name`） | `MapTo`、`MapFrom` |
 | 设置 `TargetName = "Custom"` | `MapToCustom`、`MapFromCustom` |
-| 异步配置动作 | 额外生成对应的 `MapTo...Async`、`MapFrom...Async` |
+| 异步配置动作 | 包含异步动作的方向生成 `MapTo...Async` / `MapFrom...Async` |
 
 映射方法接收一个目标对象并写入其属性，同时返回该目标对象。目标类型支持无参初始化时，可以将可空目标参数设为 `null`，例如 `MapToXxx((Target?)null)`；生成的方法会创建并返回目标对象。
 
@@ -527,7 +527,7 @@ public sealed class OrderMapperConfig : MapperConfigBase<Order, OrderDto>
 
 ## 从源码构建
 
-仓库包含运行时库项目（`HKW.Mapper`）、Roslyn 源生成器项目（`HKW.Mapper.Generators`）和 MSTest 测试项目（`HKW.MapperTest`）。需要安装 .NET SDK 10.0 或兼容当前测试项目的 SDK：
+仓库包含运行时库项目（`HKW.Mapper`）、Roslyn 源生成器项目（`HKW.Mapper.Generators`）和 MSTest 测试项目（`HKW.Mapper.Tests`）。需要安装 .NET SDK 10.0 或兼容当前测试项目的 SDK：
 
 ```bash
 dotnet restore HKW.Mapper.sln
@@ -535,7 +535,7 @@ dotnet build HKW.Mapper.sln --configuration Release
 dotnet test HKW.Mapper.sln
 ```
 
-运行时库和源生成器项目目标框架均为 `netstandard2.0`，测试项目当前目标框架为 `net10.0`。构建 `HKW.Mapper` 会自动生成 NuGet 包：运行时程序集打入 `lib/netstandard2.0/`（零 Roslyn 依赖，兼容 AOT 与裁剪），源生成器与辅助组件打入 `analyzers/dotnet/cs/`。
+运行时库支持 `netstandard2.0` 与 `net8.0`（在 .NET 8+ 启用 `IsAotCompatible`），源生成器目标框架为 `netstandard2.0`（兼容 Roslyn 4.8+ / .NET 8+ SDK），测试项目当前目标框架为 `net10.0`。打包 `HKW.Mapper` 会生成 NuGet 包：运行时程序集打入 `lib/netstandard2.0/` 与 `lib/net8.0/`（零 Roslyn 依赖，兼容 AOT 与裁剪），源生成器打入 `analyzers/dotnet/cs/`。
 
 ## 许可证
 

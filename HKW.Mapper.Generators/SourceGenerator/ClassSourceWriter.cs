@@ -9,16 +9,18 @@ internal sealed class ClassSourceWriter
 {
     internal static string BuildExtensionClassName(INamedTypeSymbol classSymbol)
     {
-        var baseName = classSymbol
+        var nonNullableSymbol = (INamedTypeSymbol)
+            classSymbol.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+        var baseName = nonNullableSymbol
             .ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat)
             .Replace('.', '_');
         if (
             baseName.IndexOf('_') >= 0
-            && classSymbol.ContainingNamespace.ToDisplayString().IndexOf('_') >= 0
+            && nonNullableSymbol.ContainingNamespace.ToDisplayString().IndexOf('_') >= 0
         )
         {
             var hash = HashCodeHelper.ComputeDeterministicStringHash(
-                classSymbol.GetGlobalFullName(includeNullability: false)
+                nonNullableSymbol.GetGlobalFullName(includeNullability: false)
             );
             return $"{baseName}_{hash:x8}MapExtensions";
         }

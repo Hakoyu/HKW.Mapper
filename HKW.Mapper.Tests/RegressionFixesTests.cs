@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+
 namespace HKW.Mapper.Tests;
 
 [TestClass]
@@ -94,6 +95,131 @@ public sealed class RegressionFixesTests
         source.MapFrom(target);
 
         CollectionAssert.AreEqual(new[] { 1, 2, 3 }, source.Values);
+    }
+
+    [TestMethod]
+    public void ImmutableArrayMapsToInterfaceListAndHandlesDefaultStruct()
+    {
+        var source = new ImmutableToInterfaceSource { Values = default };
+        var target = new ImmutableToInterfaceTarget();
+
+        source.MapTo(target);
+        Assert.IsInstanceOfType<List<int>>(target.Values);
+        Assert.AreEqual(0, target.Values!.Count);
+
+        source.Values = ImmutableArray.Create(4, 5);
+        source.MapTo(target);
+        CollectionAssert.AreEqual(new[] { 4, 5 }, target.Values!.ToArray());
+    }
+
+    [TestMethod]
+    public void IndexersAreIgnoredAndValueTypeICloneableClonesWithoutNullConditionalError()
+    {
+        var source = new IndexerAndValueCloneSource { Id = 9, Tag = new ValueCloneToken(42) };
+        var target = new IndexerAndValueCloneTarget();
+
+        source.MapTo(target);
+
+        Assert.AreEqual(9, target.Id);
+        Assert.AreEqual(42, target.Tag.Code);
+        Assert.IsTrue(target.Tag.WasCloned);
+    }
+
+    [TestMethod]
+    public void ConditionWrapAllSkipsBeforeAndAfterPropertyActionsWhenFalse()
+    {
+        var source = new ConditionLifecycleSource { Name = null };
+        var target = new ConditionLifecycleTarget { Name = "keep" };
+        ConditionLifecycleConfig.Events.Clear();
+
+        source.MapTo(target);
+
+        Assert.AreEqual("keep", target.Name);
+        Assert.AreEqual(0, ConditionLifecycleConfig.Events.Count);
+
+        source.Name = "updated";
+        source.MapTo(target);
+
+        Assert.AreEqual("updated", target.Name);
+        CollectionAssert.AreEqual(new[] { "before", "after" }, ConditionLifecycleConfig.Events);
+    }
+
+    [TestMethod]
+    public void MapSourceSharedContainerAllowsSameNamedAndClosedGenericSourcesWithSameConverter()
+    {
+        var intBox = new SharedBox<int> { Value = 10 };
+        var strBox = new SharedBox<string> { Value = "hi" };
+        var intTarget = new SharedBoxTarget();
+        var strTarget = new SharedBoxTarget();
+
+        intBox.MapTo(intTarget);
+        strBox.MapTo(strTarget);
+
+        Assert.AreEqual("conv:10", intTarget.Text);
+        Assert.AreEqual("conv:hi", strTarget.Text);
+    }
+
+    [TestMethod]
+    public void NullableNestedCollectionElementsPreserveNull()
+    {
+        var source = new NullableElementCollectionSource
+        {
+            Items =
+            [
+                new NullableElementItemSource { Id = 1 },
+                null,
+                new NullableElementItemSource { Id = 2 },
+            ],
+        };
+        var target = new NullableElementCollectionTarget();
+
+        source.MapTo(target);
+
+        Assert.AreEqual(3, target.Items.Count);
+        Assert.AreEqual(1, target.Items[0]!.Id);
+        Assert.IsNull(target.Items[1]);
+        Assert.AreEqual(2, target.Items[2]!.Id);
+    }
+
+    [TestMethod]
+    public void ConstructorOverloadPreservesDefaultParameterValues()
+    {
+        var target = new DefaultParamCtorSource { Name = "Ada" }.MapTo(
+            (DefaultParamCtorTarget?)null,
+            7
+        );
+        Assert.AreEqual("Ada", target.Name);
+        Assert.AreEqual(7, target.RetryCount);
+        Assert.AreEqual("default", target.Tag);
+    }
+
+    [TestMethod]
+    public void RuntimeApiEnhancementsExposeConverterMetadataAndDirectionsNone()
+    {
+        Assert.AreEqual(0, (int)MapDirections.None);
+
+        var single = new MapConfigMemberConverter<int, string>(
+            "Src",
+            "Dst",
+            static (v, _) => v.ToString(),
+            static (v, _) => int.Parse(v)
+        );
+        Assert.AreEqual("Src", single.SourceMember);
+        Assert.AreEqual("Dst", single.TargetMember);
+
+        var targets = new[] { "A", "B" };
+        var composite = new MapConfigCompositeMemberConverter<int, (int, int)>(
+            "Src",
+            targets,
+            static (v, _) => (v, v),
+            static (v, _) => v.Item1
+        );
+        targets[0] = "Mutated";
+        Assert.AreEqual("Src", composite.SourceMember);
+        CollectionAssert.AreEqual(new[] { "A", "B" }, composite.TargetMembers.ToArray());
+
+        Assert.ThrowsExactly<ArgumentNullException>(() => new MapPropertyAttribute((Type)null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => new MapFieldAttribute((Type)null!));
     }
 }
 
@@ -230,4 +356,147 @@ public sealed class ImmutableArrayRegressionSource
 public sealed class ImmutableArrayRegressionTarget
 {
     public ImmutableArray<int> Values { get; set; } = [];
+}
+
+[MapTarget(typeof(ImmutableToInterfaceTarget), Direction = MapDirections.To)]
+public sealed class ImmutableToInterfaceSource
+{
+    public ImmutableArray<int> Values { get; set; }
+}
+
+public sealed class ImmutableToInterfaceTarget
+{
+    public IList<int>? Values { get; set; }
+}
+
+public readonly struct ValueCloneToken : ICloneable
+{
+    public ValueCloneToken(int code, bool wasCloned = false)
+    {
+        Code = code;
+        WasCloned = wasCloned;
+    }
+
+    public int Code { get; }
+    public bool WasCloned { get; }
+
+    public object Clone() => new ValueCloneToken(Code, wasCloned: true);
+}
+
+[MapTarget(typeof(IndexerAndValueCloneTarget))]
+public sealed class IndexerAndValueCloneSource
+{
+    public int Id { get; set; }
+    public ValueCloneToken Tag { get; set; }
+    public string this[int index]
+    {
+        get => index.ToString();
+        set { }
+    }
+}
+
+public sealed class IndexerAndValueCloneTarget
+{
+    public int Id { get; set; }
+    public ValueCloneToken Tag { get; set; }
+    public string this[int index]
+    {
+        get => index.ToString();
+        set { }
+    }
+}
+
+[MapTarget(typeof(ConditionLifecycleTarget), typeof(ConditionLifecycleConfig))]
+public sealed class ConditionLifecycleSource
+{
+    [MapProperty(
+        typeof(ConditionLifecycleTarget),
+        MapToCondition = MapMemberCondition.SourceIsNotDefault
+    )]
+    public string? Name { get; set; }
+}
+
+public sealed class ConditionLifecycleTarget
+{
+    public string? Name { get; set; }
+}
+
+public sealed class ConditionLifecycleConfig
+    : MapperConfigBase<ConditionLifecycleSource, ConditionLifecycleTarget>
+{
+    public static List<string> Events { get; } = [];
+
+    public ConditionLifecycleConfig(
+        ConditionLifecycleSource source,
+        ConditionLifecycleTarget target
+    )
+        : base(source, target) { }
+
+    [MapToConfigAction(MapConfigActionMode.BeforeProperty, nameof(ConditionLifecycleSource.Name))]
+    public void BeforeName() => Events.Add("before");
+
+    [MapToConfigAction(MapConfigActionMode.AfterProperty, nameof(ConditionLifecycleSource.Name))]
+    public void AfterName() => Events.Add("after");
+}
+
+public sealed class SharedObjectToTextConverter : IMapConverter<object?, string>
+{
+    public string Convert(object? value, MapConvertArgs args) => $"conv:{value}";
+
+    public object? ConvertBack(string value, MapConvertArgs args) => value;
+}
+
+public sealed class SharedBox<T>
+{
+    [MapProperty(
+        typeof(SharedBoxTarget),
+        nameof(SharedBoxTarget.Text),
+        typeof(SharedObjectToTextConverter)
+    )]
+    public T? Value { get; set; }
+}
+
+public sealed class SharedBoxTarget
+{
+    public string Text { get; set; } = string.Empty;
+}
+
+[MapSource(typeof(SharedBox<int>), typeof(SharedBoxTarget), Direction = MapDirections.To)]
+[MapSource(typeof(SharedBox<string>), typeof(SharedBoxTarget), Direction = MapDirections.To)]
+public static partial class SharedBoxMappings;
+
+[MapTarget(typeof(NullableElementItemTarget))]
+public sealed class NullableElementItemSource
+{
+    public int Id { get; set; }
+}
+
+public sealed class NullableElementItemTarget
+{
+    public int Id { get; set; }
+}
+
+[MapTarget(typeof(NullableElementCollectionTarget))]
+public sealed class NullableElementCollectionSource
+{
+    public List<NullableElementItemSource?> Items { get; set; } = [];
+}
+
+public sealed class NullableElementCollectionTarget
+{
+    public List<NullableElementItemTarget?> Items { get; set; } = [];
+}
+
+[MapTarget(typeof(DefaultParamCtorTarget), Direction = MapDirections.To)]
+[MapConstructor(typeof(DefaultParamCtorTarget), typeof(int), typeof(string))]
+public sealed class DefaultParamCtorSource
+{
+    public string Name { get; set; } = string.Empty;
+}
+
+public sealed class DefaultParamCtorTarget(int retryCount = 7, string tag = "default")
+{
+    public int RetryCount { get; } = retryCount;
+    public string Tag { get; } = tag;
+    public string Name { get; set; } = string.Empty;
 }

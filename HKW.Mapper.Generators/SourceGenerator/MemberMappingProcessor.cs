@@ -308,6 +308,7 @@ internal sealed class MemberMappingProcessor
             mapToBodyStart,
             mapFromBodyStart
         );
+        _actions.AddAfterPropertyAction(mapTarget, propertySymbol);
         MemberConditionBuilder.WrapMapping(
             mapTarget.MapToMethod.Contents,
             mapToContentStart,
@@ -322,7 +323,6 @@ internal sealed class MemberMappingProcessor
             sourceProperty,
             [targetProperty]
         );
-        _actions.AddAfterPropertyAction(mapTarget, propertySymbol);
         if (direction.HasFlag(MapDirections.To))
         {
             _actions.MoveInitOnlyTargetAssignmentToCreation(
@@ -371,11 +371,11 @@ internal sealed class MemberMappingProcessor
         if (_collections.TryMapComplexProperty(mapTarget, propertySymbol, targetProperty))
             return;
 
-        // 比较当前属性与目标属性的类型
-        if (propertySymbol.Type.SymbolEquals(targetProperty.Type) is false)
+        var sourceType = ConverterMappingProcessor.UnwrapNullable(propertySymbol.Type);
+        var targetType = ConverterMappingProcessor.UnwrapNullable(targetProperty.Type);
+        var typesMatchDirectly = propertySymbol.Type.SymbolEquals(targetProperty.Type);
+        if (typesMatchDirectly is false && sourceType.SymbolEquals(targetType) is false)
         {
-            if (TryMapNullableProperty(mapTarget, propertySymbol, targetProperty))
-                return;
             // 如果当前属性类型与目标属性类型不一样, 则异常
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.TargetMemberTypeIncompatible,
@@ -384,20 +384,36 @@ internal sealed class MemberMappingProcessor
             );
             return;
         }
-        if (propertySymbol.Type.SpecialType != SpecialType.System_String)
+
+        var source = $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath}";
+        var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}";
+        var sourceNullable = ConverterMappingProcessor.IsNullable(propertySymbol.Type);
+        var targetNullable = ConverterMappingProcessor.IsNullable(targetProperty.Type);
+
+        if (sourceType.SpecialType != SpecialType.System_String)
         {
-            if (propertySymbol.Type.HasInterface(TypeFullNames.ICloneable))
+            if (sourceType.HasInterface(TypeFullNames.ICloneable))
             {
                 // 如果实现了 ICloneable, 则克隆
-                mapTarget.MapToMethod.Contents.Add(
-                    $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath} = ({propertySymbol.Type.GetGlobalFullName()}){MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath}?.{nameof(ICloneable.Clone)}()!;"
+                var toClone = BuildCloneExpression(
+                    source,
+                    propertySymbol.Type,
+                    targetProperty.Type,
+                    sourceNullable,
+                    targetNullable
                 );
-                mapTarget.MapFromMethod.Contents.Add(
-                    $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath} = ({targetProperty.Type.GetGlobalFullName()}){MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}?.{nameof(ICloneable.Clone)}()!;"
+                var fromClone = BuildCloneExpression(
+                    target,
+                    targetProperty.Type,
+                    propertySymbol.Type,
+                    targetNullable,
+                    sourceNullable
                 );
+                mapTarget.MapToMethod.Contents.Add($"{target} = {toClone};");
+                mapTarget.MapFromMethod.Contents.Add($"{source} = {fromClone};");
                 return;
             }
-            if (propertySymbol.Type.IsReferenceType && mapType is not MapPropertyType.Reference)
+            if (sourceType.IsReferenceType && mapType is not MapPropertyType.Reference)
             {
                 // 如果是引用类型, 则错误
                 _context.ClassInfo.Diagnostics.Report(
@@ -409,13 +425,38 @@ internal sealed class MemberMappingProcessor
             }
         }
 
-        // 正常赋值
-        mapTarget.MapToMethod.Contents.Add(
-            $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath} = {MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath};"
-        );
-        mapTarget.MapFromMethod.Contents.Add(
-            $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath} = {MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath};"
-        );
+        var toExpression =
+            sourceNullable && targetNullable is false ? $"{source} ?? default!" : source;
+        var fromExpression =
+            targetNullable && sourceNullable is false ? $"{target} ?? default!" : target;
+        mapTarget.MapToMethod.Contents.Add($"{target} = {toExpression};");
+        mapTarget.MapFromMethod.Contents.Add($"{source} = {fromExpression};");
+    }
+
+    private static string BuildCloneExpression(
+        string sourceExpression,
+        ITypeSymbol sourceMemberType,
+        ITypeSymbol targetMemberType,
+        bool sourceNullable,
+        bool targetNullable
+    )
+    {
+        var unwrappedTypeName = ConverterMappingProcessor
+            .UnwrapNullable(targetMemberType)
+            .GetGlobalFullName(includeNullability: false);
+        if (sourceMemberType.IsValueType && sourceNullable is false)
+        {
+            return $"({unwrappedTypeName}){sourceExpression}.{nameof(ICloneable.Clone)}()";
+        }
+        if (sourceNullable && targetNullable)
+        {
+            return $"{sourceExpression} is null ? null : ({unwrappedTypeName}){sourceExpression}.{nameof(ICloneable.Clone)}()";
+        }
+        if (sourceNullable)
+        {
+            return $"{sourceExpression} is null ? default! : ({unwrappedTypeName}){sourceExpression}.{nameof(ICloneable.Clone)}()";
+        }
+        return $"({targetMemberType.GetGlobalFullName()}){sourceExpression}?.{nameof(ICloneable.Clone)}()!";
     }
 
     private static Location GetListIgnoreLocation(
@@ -481,29 +522,5 @@ internal sealed class MemberMappingProcessor
                 mapTarget.IgnoredRequiredTargetMembers.Add(targetMember.Name);
             }
         }
-    }
-
-    private static bool TryMapNullableProperty(
-        MapTargetInfo mapTarget,
-        MapMemberInfo sourceProperty,
-        MapMemberInfo targetProperty
-    )
-    {
-        var sourceType = ConverterMappingProcessor.UnwrapNullable(sourceProperty.Type);
-        var targetType = ConverterMappingProcessor.UnwrapNullable(targetProperty.Type);
-        if (sourceType.SymbolEquals(targetType) is false)
-            return false;
-
-        var source = $"{MapTargetInfo.SourceParamName}.{sourceProperty.EscapedAccessPath}";
-        var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}";
-        var sourceNullable = ConverterMappingProcessor.IsNullable(sourceProperty.Type);
-        var targetNullable = ConverterMappingProcessor.IsNullable(targetProperty.Type);
-        var toExpression =
-            sourceNullable && targetNullable is false ? $"{source} ?? default!" : source;
-        var fromExpression =
-            targetNullable && sourceNullable is false ? $"{target} ?? default!" : target;
-        mapTarget.MapToMethod.Contents.Add($"{target} = {toExpression};");
-        mapTarget.MapFromMethod.Contents.Add($"{source} = {fromExpression};");
-        return sourceNullable || targetNullable;
     }
 }

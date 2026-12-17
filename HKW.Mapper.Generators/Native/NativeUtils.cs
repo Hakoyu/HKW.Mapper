@@ -20,6 +20,7 @@ internal enum MapConfigActionMode
 [Flags]
 internal enum MapDirections
 {
+    None = 0,
     To = 1 << 0,
     From = 1 << 1,
     Both = To | From,

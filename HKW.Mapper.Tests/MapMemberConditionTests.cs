@@ -1,4 +1,5 @@
 using HKW.Mapper;
+
 namespace HKW.Mapper.Tests;
 
 [TestClass]

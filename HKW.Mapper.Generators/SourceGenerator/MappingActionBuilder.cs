@@ -96,9 +96,23 @@ internal sealed class MappingActionBuilder
             mapTarget.MapToMethod.Contents.RemoveRange(contentStart, addedCount);
         if (assignments.Length == 1 && addedCount == 1)
         {
-            mapTarget.CreationInitializers[targetMember.Name] = assignments[0]
-                .Substring(prefix.Length)
-                .TrimEnd(';');
+            var expression = assignments[0].Substring(prefix.Length).TrimEnd(';');
+            var usesUnavailableCreationContext =
+                expression.IndexOf(MapConfigInfo.ConfigName, StringComparison.Ordinal) >= 0
+                || expression.IndexOf(
+                    "new global::HKW.Mapper.MapConvertArgs(",
+                    StringComparison.Ordinal
+                ) >= 0;
+            if (targetMember.IsInitOnly && usesUnavailableCreationContext)
+            {
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.InitTargetMemberCannotBeCreated,
+                    sourceMember.GetSafeLocation(mapTarget.MapTargetLocation),
+                    targetMember.AccessPath
+                );
+                return;
+            }
+            mapTarget.CreationInitializers[targetMember.Name] = expression;
             if (targetMember.IsInitOnly is false && targetMember.IsRequired)
             {
                 mapTarget.CreationRequiredSettableMembers.Add(targetMember.Name);
@@ -329,43 +343,8 @@ internal sealed class MappingActionBuilder
         MapMemberInfo propertySymbol,
         int mapToContentStart,
         int mapFromContentStart
-    )
-    {
-        if (mapTarget.ConfigInfo is null)
-            return;
-        if (
-            mapTarget.ConfigInfo.MapTo.ReplacePropertyActions.TryGetValue(
-                propertySymbol.Name,
-                out var mapToMethod
-            )
-        )
-        {
-            mapTarget.MapToMethod.Contents.RemoveRange(
-                mapToContentStart,
-                mapTarget.MapToMethod.Contents.Count - mapToContentStart
-            );
-            mapTarget.MapToMethod.Contents.Add($"// Replace {propertySymbol.Name}");
-            mapTarget.MapToMethod.Contents.Add(
-                mapToMethod.BuildInvocationStatement(MapConfigInfo.ConfigName)
-            );
-        }
-        if (
-            mapTarget.ConfigInfo.MapFrom.ReplacePropertyActions.TryGetValue(
-                propertySymbol.Name,
-                out var mapFromMethod
-            )
-        )
-        {
-            mapTarget.MapFromMethod.Contents.RemoveRange(
-                mapFromContentStart,
-                mapTarget.MapFromMethod.Contents.Count - mapFromContentStart
-            );
-            mapTarget.MapFromMethod.Contents.Add($"// Replace {propertySymbol.Name}");
-            mapTarget.MapFromMethod.Contents.Add(
-                mapFromMethod.BuildInvocationStatement(MapConfigInfo.ConfigName)
-            );
-        }
-    }
+    ) =>
+        TryReplacePropertyAction(mapTarget, propertySymbol, mapToContentStart, mapFromContentStart);
 
     internal bool TryReserveTargetProperties(
         MapTargetInfo mapTarget,

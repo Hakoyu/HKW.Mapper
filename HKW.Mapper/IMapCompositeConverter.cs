@@ -4,8 +4,8 @@
 /// 将一个源成员双向转换为多个目标成员
 /// </summary>
 /// <remarks>
-/// 源值和目标元组元素类型可以与映射成员类型相同，或与其具有基类、子类、接口引用或装箱转换关系
-/// 需要显式引用转换时，实际值的运行时类型必须兼容
+/// 源值和目标元组元素类型可以与映射成员类型相同, 或与其具有基类, 子类, 接口引用或装箱转换关系
+/// 需要显式引用转换时, 实际值的运行时类型必须兼容
 /// </remarks>
 /// <typeparam name="TSourceValue">源成员类型</typeparam>
 /// <typeparam name="TTargetValues">由多个目标成员值组成的值元组类型</typeparam>
@@ -60,12 +60,24 @@ public sealed class MapConfigCompositeMemberConverter<TSourceValue, TTargetValue
         if (convertBack is null)
             throw new ArgumentNullException(nameof(convertBack));
 
+        SourceMember = sourceMember;
+        TargetMembers = Array.AsReadOnly((string[])targetMembers.Clone());
         _convert = convert;
         _convertBack = convertBack;
     }
 
     private readonly Func<TSourceValue, MapCompositeConvertArgs, TTargetValues> _convert;
     private readonly Func<TTargetValues, MapCompositeConvertArgs, TSourceValue> _convertBack;
+
+    /// <summary>
+    /// 源成员名
+    /// </summary>
+    public string SourceMember { get; }
+
+    /// <summary>
+    /// 目标成员名列表
+    /// </summary>
+    public IReadOnlyList<string> TargetMembers { get; }
 
     /// <inheritdoc/>
     public TTargetValues Convert(TSourceValue value, MapCompositeConvertArgs args) =>

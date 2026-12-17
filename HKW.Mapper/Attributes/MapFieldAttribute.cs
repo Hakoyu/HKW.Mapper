@@ -10,14 +10,18 @@ public sealed class MapFieldAttribute : Attribute
 {
     /// <inheritdoc/>
     public MapFieldAttribute(Type TargetType)
-        : this(TargetType.Name) => this.TargetType = TargetType;
+        : this((TargetType ?? throw new ArgumentNullException(nameof(TargetType))).Name) =>
+        this.TargetType = TargetType;
 
     /// <inheritdoc/>
     public MapFieldAttribute(string TargetName) => this.TargetName = TargetName;
 
     /// <inheritdoc/>
     public MapFieldAttribute(Type TargetType, string FieldName)
-        : this(TargetType.Name, FieldName) => this.TargetType = TargetType;
+        : this(
+            (TargetType ?? throw new ArgumentNullException(nameof(TargetType))).Name,
+            FieldName
+        ) => this.TargetType = TargetType;
 
     /// <inheritdoc/>
     public MapFieldAttribute(string TargetName, string FieldName)

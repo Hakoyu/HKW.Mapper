@@ -33,6 +33,7 @@ jobs:
         run: dotnet test --configuration Release --no-build
 
       - name: Pack library
+        if: startsWith(github.ref, 'refs/tags/v')
         run: dotnet pack --configuration Release --no-build --output ./artifacts
 
       # 登录并获取临时 API Key

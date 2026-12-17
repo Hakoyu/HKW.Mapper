@@ -174,17 +174,18 @@ internal sealed class CompositeMappingProcessor
         var mapToContentStart = mapTarget.MapToMethod.Contents.Count;
         var mapFromContentStart = mapTarget.MapFromMethod.Contents.Count;
         _actions.AddBeforePropertyAction(mapTarget, actionProperty);
+        var mapToBodyStart = mapTarget.MapToMethod.Contents.Count;
+        var mapFromBodyStart = mapTarget.MapFromMethod.Contents.Count;
         var sourceValue = _converters.ConvertExpression(
             $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath}",
             propertySymbol.Type,
             converterSourceType
         );
-        var targetPropertyNameLiterals = string.Join(
-            ", ",
-            targetProperties.Select(x => $"\"{x.Name}\"")
+        var targetPropertyNamesField = _context.ClassInfo.AddCompositeTargetNamesField(
+            targetProperties.Select(x => x.Name).ToArray()
         );
         var convertArgs =
-            $"new global::HKW.Mapper.MapCompositeConvertArgs({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName}, \"{propertySymbol.AccessPath}\", new global::System.String[] {{ {targetPropertyNameLiterals} }})";
+            $"new global::HKW.Mapper.MapCompositeConvertArgs({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName}, \"{propertySymbol.AccessPath}\", {targetPropertyNamesField})";
         var needsInnerScope = mapToCondition is MapMemberCondition.None;
         if (needsInnerScope)
             mapTarget.MapToMethod.Contents.Add("{");
@@ -226,9 +227,10 @@ internal sealed class CompositeMappingProcessor
         _actions.TryReplaceCompositePropertyAction(
             mapTarget,
             actionProperty,
-            mapToContentStart,
-            mapFromContentStart
+            mapToBodyStart,
+            mapFromBodyStart
         );
+        _actions.AddAfterPropertyAction(mapTarget, actionProperty);
         MemberConditionBuilder.WrapMapping(
             mapTarget.MapToMethod.Contents,
             mapToContentStart,
@@ -243,7 +245,6 @@ internal sealed class CompositeMappingProcessor
             propertySymbol,
             targetProperties
         );
-        _actions.AddAfterPropertyAction(mapTarget, actionProperty);
         if (direction.HasFlag(MapDirections.To) && targetProperties.Any(x => x.IsInitOnly))
         {
             mapTarget.MapToMethod.Contents.RemoveRange(

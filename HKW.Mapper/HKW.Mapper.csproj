@@ -2,12 +2,14 @@
   <PropertyGroup>
     <PackageDescription>High-performance Mapper with SourceGenerator</PackageDescription>
     <PackageTags>Mapper;SourceGenerator</PackageTags>
-    <TargetFramework>netstandard2.0</TargetFramework>
+    <TargetFrameworks>netstandard2.0;net8.0</TargetFrameworks>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <ProduceReferenceAssembly>true</ProduceReferenceAssembly>
     <PackageId>HKW.Mapper</PackageId>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <!--<IsAotCompatible Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">true</IsAotCompatible>-->
+    <IsAotCompatible
+      Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))"
+      >true</IsAotCompatible>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);IncludeGeneratorAnalyzers</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
@@ -33,7 +35,7 @@
     />
   </ItemGroup>
 
-  <Target Name="IncludeGeneratorAnalyzers">
+  <Target Name="IncludeGeneratorAnalyzers" Condition="'$(TargetFramework)' == 'netstandard2.0'">
     <PropertyGroup>
       <GeneratorAssemblyPath>..\HKW.Mapper.Generators\bin\$(Configuration)\netstandard2.0\HKW.Mapper.Generators.dll</GeneratorAssemblyPath>
     </PropertyGroup>

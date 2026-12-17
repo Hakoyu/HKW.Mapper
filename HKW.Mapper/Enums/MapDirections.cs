@@ -7,6 +7,11 @@
 public enum MapDirections
 {
     /// <summary>
+    /// 不生成映射方向
+    /// </summary>
+    None = 0,
+
+    /// <summary>
     /// 映射至
     /// </summary>
     To = 1 << 0,

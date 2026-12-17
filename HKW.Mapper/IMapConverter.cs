@@ -4,8 +4,8 @@
 /// 制图转换器接口
 /// </summary>
 /// <remarks>
-/// 泛型值类型可以与映射成员类型相同，或与其具有基类、子类、接口引用或装箱转换关系
-/// 需要显式引用转换时，实际值的运行时类型必须兼容
+/// 泛型值类型可以与映射成员类型相同, 或与其具有基类, 子类, 接口引用或装箱转换关系
+/// 需要显式引用转换时, 实际值的运行时类型必须兼容
 /// </remarks>
 public interface IMapConverter<TSourceValue, TTargetValue>
 {
@@ -70,12 +70,24 @@ public sealed class MapConfigMemberConverter<TSourceValue, TTargetValue>
         if (convertBack is null)
             throw new ArgumentNullException(nameof(convertBack));
 
+        SourceMember = sourceMember;
+        TargetMember = targetMember;
         _convert = convert;
         _convertBack = convertBack;
     }
 
     private readonly Func<TSourceValue, MapConvertArgs, TTargetValue> _convert;
     private readonly Func<TTargetValue, MapConvertArgs, TSourceValue> _convertBack;
+
+    /// <summary>
+    /// 源成员名
+    /// </summary>
+    public string SourceMember { get; }
+
+    /// <summary>
+    /// 目标成员名
+    /// </summary>
+    public string TargetMember { get; }
 
     /// <inheritdoc/>
     public TTargetValue Convert(TSourceValue value, MapConvertArgs args) => _convert(value, args);

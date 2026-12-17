@@ -85,16 +85,25 @@ namespace HKW.Mapper.SourceGenerator
                 return false;
 
             // Location.Create(filePath, span, lineSpan) 不关联 SyntaxTree, 不会自动套用 #pragma warning disable;
-            // 在 transform 阶段读取对应语法树的警告抑制状态, 确保与源码 #pragma 行为一致
+            // 在 transform 阶段读取对应语法树的指令链表, 避免全树 Trivia 遍历并确保与源码 #pragma 行为一致
             var root = tree.GetRoot();
+            if (root.ContainsDirectives is false)
+                return false;
+
             var isDisabled = false;
-            foreach (var trivia in root.DescendantTrivia(descendIntoTrivia: true))
+            for (
+                var directive = Microsoft.CodeAnalysis.CSharp.CSharpExtensions.GetFirstDirective(
+                    root
+                );
+                directive is not null;
+                directive = directive.GetNextDirective()
+            )
             {
-                if (trivia.SpanStart > location.SourceSpan.Start)
+                if (directive.SpanStart > location.SourceSpan.Start)
                     break;
 
                 if (
-                    trivia.GetStructure()
+                    directive
                         is not Microsoft.CodeAnalysis.CSharp.Syntax.PragmaWarningDirectiveTriviaSyntax pragma
                     || pragma.IsActive is false
                 )
@@ -168,10 +177,18 @@ namespace HKW.Mapper.SourceGenerator
         EquatableArray<DiagnosticInfo> Diagnostics
     );
 
-    internal readonly record struct AttributeCandidate(
+    internal readonly record struct ExternalMapSourceEntry(
+        string ContainerFullName,
+        string SourceTypeKey,
+        string TargetName,
+        NestedElementTargetInfo TargetInfo
+    );
+
+    internal readonly record struct CandidateIdentity(
         string FilePath,
-        string SourceText,
-        TextSpan Span
+        TextSpan Span,
+        string SymbolKey,
+        bool HasUnresolvedNestedCollections
     );
 
     /// <summary>

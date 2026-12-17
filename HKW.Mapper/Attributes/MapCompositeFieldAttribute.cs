@@ -14,7 +14,11 @@ public sealed class MapCompositeFieldAttribute : Attribute
         Type ConverterType,
         params string[] TargetFields
     )
-        : this(TargetType.Name, ConverterType, TargetFields) => this.TargetType = TargetType;
+        : this(
+            (TargetType ?? throw new ArgumentNullException(nameof(TargetType))).Name,
+            ConverterType,
+            TargetFields
+        ) => this.TargetType = TargetType;
 
     /// <inheritdoc/>
     public MapCompositeFieldAttribute(

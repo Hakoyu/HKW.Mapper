@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using HKW.SourceGeneratorUtils;
 using Microsoft.CodeAnalysis;
 
@@ -141,6 +142,7 @@ internal sealed class MemberPathResolver
         }
 
         ITypeSymbol currentType = mapTarget.SourceType;
+        var accessSegments = new List<string>(segments.Length + 2);
         for (var i = 0; i < segments.Length; i++)
         {
             var symbol = FindTargetPathMember(currentType, segments[i], mapTarget.MapFields);
@@ -149,6 +151,7 @@ internal sealed class MemberPathResolver
                 ReportSourcePathNotFound(mapTarget, annotatedMember, sourcePath);
                 return null;
             }
+            accessSegments.Add(segments[i]);
 
             var member = symbol switch
             {
@@ -241,7 +244,30 @@ internal sealed class MemberPathResolver
             }
 
             if (isLeaf)
-                return member;
+            {
+                var accessPath = string.Join(".", accessSegments);
+                return symbol switch
+                {
+                    IPropertySymbol prop => new MapMemberInfo(prop, accessPath),
+                    IFieldSymbol fld => new MapMemberInfo(fld, accessPath),
+                    _ => null,
+                };
+            }
+
+            if (IsNullableValueType(member.Type))
+            {
+                if (direction.HasFlag(MapDirections.From))
+                {
+                    _context.ClassInfo.Diagnostics.Report(
+                        Descriptors.SourcePathValueTypeNotWritable,
+                        GetPropertyDiagnosticLocation(mapTarget, annotatedMember),
+                        segmentPath,
+                        sourcePath
+                    );
+                    return null;
+                }
+                accessSegments.Add("Value");
+            }
 
             currentType = ConverterMappingProcessor.UnwrapNullable(member.Type);
         }
@@ -264,6 +290,7 @@ internal sealed class MemberPathResolver
         }
 
         ITypeSymbol currentType = mapTarget.TargetType;
+        var accessSegments = new List<string>(segments.Length + 2);
         for (var i = 0; i < segments.Length; i++)
         {
             var symbol = FindTargetPathMember(currentType, segments[i], mapTarget.MapFields);
@@ -272,6 +299,7 @@ internal sealed class MemberPathResolver
                 ReportTargetPathNotFound(mapTarget, sourceProperty, targetPath);
                 return null;
             }
+            accessSegments.Add(segments[i]);
 
             var member = symbol switch
             {
@@ -287,7 +315,15 @@ internal sealed class MemberPathResolver
 
             var isLeaf = i == segments.Length - 1;
             if (isLeaf)
-                return member;
+            {
+                var accessPath = string.Join(".", accessSegments);
+                return symbol switch
+                {
+                    IPropertySymbol prop => new MapMemberInfo(prop, accessPath),
+                    IFieldSymbol fld => new MapMemberInfo(fld, accessPath),
+                    _ => null,
+                };
+            }
 
             var segmentPath = string.Join(".", segments, 0, i + 1);
             if (member.IsStatic)
@@ -348,11 +384,30 @@ internal sealed class MemberPathResolver
                 }
             }
 
+            if (IsNullableValueType(member.Type))
+            {
+                if (direction.HasFlag(MapDirections.To))
+                {
+                    _context.ClassInfo.Diagnostics.Report(
+                        Descriptors.TargetPathValueTypeNotWritable,
+                        GetPropertyDiagnosticLocation(mapTarget, sourceProperty),
+                        segmentPath,
+                        targetPath
+                    );
+                    return null;
+                }
+                accessSegments.Add("Value");
+            }
+
             currentType = ConverterMappingProcessor.UnwrapNullable(member.Type);
         }
 
         return null;
     }
+
+    private static bool IsNullableValueType(ITypeSymbol type) =>
+        type is INamedTypeSymbol named
+        && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
 
     private static ISymbol? FindTargetPathMember(
         ITypeSymbol containingType,
@@ -363,7 +418,9 @@ internal sealed class MemberPathResolver
         if (containingType is not INamedTypeSymbol namedType)
             return null;
 
-        var property = namedType.FindMemberIncludingBaseTypes<IPropertySymbol>(name);
+        var property = namedType
+            .FindMembersIncludingBaseTypes<IPropertySymbol>(name)
+            .FirstOrDefault(static x => x.IsIndexer is false);
         if (property is not null)
             return property;
 

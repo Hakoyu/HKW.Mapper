@@ -464,5 +464,89 @@ public sealed class IncrementalGeneratorTests
         StringAssert.Contains(updatedHolderCode, ".MapFrom(");
     }
 
+    [TestMethod]
+    public void UnrelatedFileEdit_KeepsMapTargetDirectAndOutputsCached()
+    {
+        var modelSource = WithUsings(
+            """
+            namespace SampleApp;
+
+            [MapTarget(typeof(Target))]
+            public sealed class Source
+            {
+                public int Id { get; set; }
+            }
+
+            public sealed class Target
+            {
+                public int Id { get; set; }
+            }
+            """
+        );
+        var unrelatedInitial =
+            "namespace SampleApp; public sealed class Unrelated { public int A { get; set; } }";
+        var unrelatedUpdated =
+            "namespace SampleApp; public sealed class Unrelated { public int B { get; set; } }";
+
+        var modelTree = CSharpSyntaxTree.ParseText(modelSource, ParseOptions, path: "Model.cs");
+        var unrelatedTree = CSharpSyntaxTree.ParseText(
+            unrelatedInitial,
+            ParseOptions,
+            path: "Unrelated.cs"
+        );
+        var compilation = TestHelper.CreateCompilation(
+            [modelTree, unrelatedTree],
+            "UnrelatedEditIncrementalTest",
+            additionalReferences: MapperReferences,
+            fixedAssemblyName: true
+        );
+
+        var generator = new HKW.Mapper.SourceGenerator.Generator().AsSourceGenerator();
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            generators: [generator],
+            parseOptions: ParseOptions,
+            driverOptions: new GeneratorDriverOptions(
+                IncrementalGeneratorOutputKind.None,
+                trackIncrementalGeneratorSteps: true
+            )
+        );
+        driver = driver.RunGenerators(compilation);
+
+        var updatedTree = CSharpSyntaxTree.ParseText(
+            unrelatedUpdated,
+            ParseOptions,
+            path: "Unrelated.cs"
+        );
+        var updatedCompilation = compilation.ReplaceSyntaxTree(unrelatedTree, updatedTree);
+        driver = driver.RunGenerators(updatedCompilation);
+
+        var runResult = driver.GetRunResult().Results.Single();
+        var directReasons = runResult
+            .TrackedSteps["MapTargetDirect"]
+            .SelectMany(static step => step.Outputs)
+            .Select(static output => output.Reason)
+            .ToArray();
+        Assert.IsTrue(directReasons.Length > 0);
+        Assert.IsTrue(
+            directReasons.All(static r =>
+                r is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged
+            ),
+            $"Expected cached/unchanged MapTargetDirect, got: {string.Join(", ", directReasons)}"
+        );
+
+        var outputReasons = runResult
+            .TrackedSteps["MapTargetOutputs"]
+            .SelectMany(static step => step.Outputs)
+            .Select(static output => output.Reason)
+            .ToArray();
+        Assert.IsTrue(outputReasons.Length > 0);
+        Assert.IsTrue(
+            outputReasons.All(static r =>
+                r is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged
+            ),
+            $"Expected cached/unchanged MapTargetOutputs, got: {string.Join(", ", outputReasons)}"
+        );
+    }
+
     private static string WithUsings(string source) => "using HKW.Mapper;\n" + source;
 }

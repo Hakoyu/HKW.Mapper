@@ -135,6 +135,10 @@ internal sealed class CreationMethodFinalizer
                         RefKind.In => ParameterGenerateType.In,
                         _ => ParameterGenerateType.None,
                     };
+                if (parameter.HasExplicitDefaultValue)
+                {
+                    generatedParameter.Default = FormatDefaultParameterValue(parameter);
+                }
                 method.Params.Add(generatedParameter);
             }
             method.Contents.Add(
@@ -196,6 +200,44 @@ internal sealed class CreationMethodFinalizer
             _ => string.Empty,
         };
         return modifier + GetConstructorParameterName(parameter);
+    }
+
+    private static string FormatDefaultParameterValue(IParameterSymbol parameter)
+    {
+        var value = parameter.ExplicitDefaultValue;
+        if (value is null)
+            return parameter.Type.IsValueType ? "default" : "null";
+
+        if (parameter.Type.TypeKind == TypeKind.Enum)
+        {
+            var enumTypeName = parameter.Type.GetGlobalFullName(includeNullability: false);
+            return $"({enumTypeName}){Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatPrimitive(value, quoteStrings: false, useHexadecimalNumbers: false)}";
+        }
+
+        if (value is float f)
+            return Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatPrimitive(
+                    f,
+                    quoteStrings: false,
+                    useHexadecimalNumbers: false
+                ) + "f";
+        if (value is decimal dec)
+            return Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatPrimitive(
+                    dec,
+                    quoteStrings: false,
+                    useHexadecimalNumbers: false
+                ) + "m";
+        if (value is long l)
+            return l.ToString(System.Globalization.CultureInfo.InvariantCulture) + "L";
+        if (value is ulong ul)
+            return ul.ToString(System.Globalization.CultureInfo.InvariantCulture) + "UL";
+        if (value is uint ui)
+            return ui.ToString(System.Globalization.CultureInfo.InvariantCulture) + "U";
+
+        return Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatPrimitive(
+            value,
+            quoteStrings: true,
+            useHexadecimalNumbers: false
+        ) ?? "default";
     }
 
     internal void TryAddConfig(MapTargetInfo mapTarget)
