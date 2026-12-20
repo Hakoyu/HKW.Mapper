@@ -100,7 +100,7 @@ internal sealed class ConverterMappingProcessor
             converterSourceType
         );
         var convertArgs =
-            $"new global::HKW.Mapper.MapConvertArgs({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName}, \"{propertySymbol.AccessPath}\", \"{targetProperty.AccessPath}\")";
+            $"new global::HKW.Mapper.MapConvertArgs({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName}, \"{propertySymbol.LogicalPath}\", \"{targetProperty.LogicalPath}\")";
         var convertedTargetValue = $"{convertName}.Convert({sourceValue}, {convertArgs})";
         var targetValue = ConvertExpression(
             $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}",
@@ -181,7 +181,7 @@ internal sealed class ConverterMappingProcessor
             converterSourceType
         );
         var convertArgs =
-            $"new global::HKW.Mapper.MapConvertArgs({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName}, \"{propertySymbol.AccessPath}\", \"{targetProperty.AccessPath}\")";
+            $"new global::HKW.Mapper.MapConvertArgs({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName}, \"{propertySymbol.LogicalPath}\", \"{targetProperty.LogicalPath}\")";
         var convertedTargetValue = $"{fieldName}.Convert({sourceValue}, {convertArgs})";
         var targetValue = ConvertExpression(
             $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}",

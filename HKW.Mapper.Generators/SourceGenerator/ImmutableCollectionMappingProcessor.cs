@@ -27,7 +27,8 @@ internal sealed class ImmutableCollectionMappingProcessor
         MapMemberInfo sourceProperty,
         MapMemberInfo targetProperty,
         ITypeSymbol sourceType,
-        ITypeSymbol targetType
+        ITypeSymbol targetType,
+        MapDirections direction
     )
     {
         var sourceKind = GetImmutableCollectionKind(sourceType);
@@ -52,45 +53,45 @@ internal sealed class ImmutableCollectionMappingProcessor
             )
                 return false;
 
-            if (
-                keyMap.CanMapTo
-                && valueMap.CanMapTo
-                && mapTarget.Direction.HasFlag(MapDirections.To)
-            )
+            if (keyMap.CanMapTo && valueMap.CanMapTo && direction.HasFlag(MapDirections.To))
             {
-                AppendDictionaryMapping(
-                    mapTarget.MapToMethod.Contents,
-                    sourceExpression,
-                    targetExpression,
-                    sourceProperty,
-                    targetProperty,
-                    targetType,
-                    targetKind,
-                    targetKey,
-                    targetValue,
-                    keyMap.ToTarget!,
-                    valueMap.ToTarget!
-                );
+                if (
+                    AppendDictionaryMapping(
+                        mapTarget.MapToMethod.Contents,
+                        sourceExpression,
+                        targetExpression,
+                        sourceProperty,
+                        targetProperty,
+                        targetType,
+                        targetKind,
+                        targetKey,
+                        targetValue,
+                        keyMap.ToTarget!,
+                        valueMap.ToTarget!
+                    )
+                    is false
+                )
+                    _collections.ReportUnsupportedOutput(mapTarget, sourceProperty, targetProperty);
             }
-            if (
-                keyMap.CanMapFrom
-                && valueMap.CanMapFrom
-                && mapTarget.Direction.HasFlag(MapDirections.From)
-            )
+            if (keyMap.CanMapFrom && valueMap.CanMapFrom && direction.HasFlag(MapDirections.From))
             {
-                AppendDictionaryMapping(
-                    mapTarget.MapFromMethod.Contents,
-                    targetExpression,
-                    sourceExpression,
-                    targetProperty,
-                    sourceProperty,
-                    sourceType,
-                    sourceKind,
-                    sourceKey,
-                    sourceValue,
-                    keyMap.ToSource!,
-                    valueMap.ToSource!
-                );
+                if (
+                    AppendDictionaryMapping(
+                        mapTarget.MapFromMethod.Contents,
+                        targetExpression,
+                        sourceExpression,
+                        targetProperty,
+                        sourceProperty,
+                        sourceType,
+                        sourceKind,
+                        sourceKey,
+                        sourceValue,
+                        keyMap.ToSource!,
+                        valueMap.ToSource!
+                    )
+                    is false
+                )
+                    _collections.ReportUnsupportedOutput(mapTarget, sourceProperty, targetProperty);
             }
             return true;
         }
@@ -102,38 +103,46 @@ internal sealed class ImmutableCollectionMappingProcessor
                 is false
         )
             return false;
-        if (map.CanMapTo && mapTarget.Direction.HasFlag(MapDirections.To))
+        if (map.CanMapTo && direction.HasFlag(MapDirections.To))
         {
-            AppendCollectionMapping(
-                mapTarget.MapToMethod.Contents,
-                sourceExpression,
-                targetExpression,
-                sourceProperty,
-                targetProperty,
-                targetType,
-                targetKind,
-                targetElement,
-                map.ToTarget!
-            );
+            if (
+                AppendCollectionMapping(
+                    mapTarget.MapToMethod.Contents,
+                    sourceExpression,
+                    targetExpression,
+                    sourceProperty,
+                    targetProperty,
+                    targetType,
+                    targetKind,
+                    targetElement,
+                    map.ToTarget!
+                )
+                is false
+            )
+                _collections.ReportUnsupportedOutput(mapTarget, sourceProperty, targetProperty);
         }
-        if (map.CanMapFrom && mapTarget.Direction.HasFlag(MapDirections.From))
+        if (map.CanMapFrom && direction.HasFlag(MapDirections.From))
         {
-            AppendCollectionMapping(
-                mapTarget.MapFromMethod.Contents,
-                targetExpression,
-                sourceExpression,
-                targetProperty,
-                sourceProperty,
-                sourceType,
-                sourceKind,
-                sourceElement,
-                map.ToSource!
-            );
+            if (
+                AppendCollectionMapping(
+                    mapTarget.MapFromMethod.Contents,
+                    targetExpression,
+                    sourceExpression,
+                    targetProperty,
+                    sourceProperty,
+                    sourceType,
+                    sourceKind,
+                    sourceElement,
+                    map.ToSource!
+                )
+                is false
+            )
+                _collections.ReportUnsupportedOutput(mapTarget, sourceProperty, targetProperty);
         }
         return true;
     }
 
-    private void AppendCollectionMapping(
+    private bool AppendCollectionMapping(
         List<string> contents,
         string input,
         string output,
@@ -145,12 +154,16 @@ internal sealed class ImmutableCollectionMappingProcessor
         Func<string, string> convert
     )
     {
+        var values =
+            inputMember.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+                ? $"{input}.Value"
+                : input;
         if (outputKind is not null)
         {
             if (ValidateNullability(inputMember, outputMember) is false)
-                return;
-            var elemTypeName = outputElement.GetGlobalFullName(includeNullability: false);
-            var selected = BuildSelectExpression(input, elemTypeName, convert);
+                return true;
+            var elemTypeName = outputElement.GetGlobalFullName(includeNullability: true);
+            var selected = BuildSelectExpression(values, elemTypeName, convert);
             var factory = BuildImmutableCollectionFactory(outputKind, elemTypeName, selected);
             var sourceKind = GetImmutableCollectionKind(
                 ConverterMappingProcessor.UnwrapNullable(inputMember.Type)
@@ -163,7 +176,7 @@ internal sealed class ImmutableCollectionMappingProcessor
                     elemTypeName,
                     emptyValues
                 );
-                factory = $"{input}.IsDefault ? {emptyFactory} : {factory}";
+                factory = $"{values}.IsDefault ? {emptyFactory} : {factory}";
             }
             var value =
                 ConverterMappingProcessor.IsNullable(inputMember.Type)
@@ -171,18 +184,18 @@ internal sealed class ImmutableCollectionMappingProcessor
                     ? $"{input} is null ? null : {factory}"
                     : factory;
             contents.Add($"{output} = {value};");
-            return;
+            return true;
         }
 
         if (outputType is IArrayTypeSymbol { Rank: 1 } outputArray)
         {
             if (ValidateNullability(inputMember, outputMember) is false)
-                return;
+                return true;
             var outputElementName = outputArray.ElementType.GetGlobalFullName(
-                includeNullability: false
+                includeNullability: true
             );
             var selected =
-                $"global::System.Linq.Enumerable.Select({input}, item => {convert("item")})";
+                $"global::System.Linq.Enumerable.Select({values}, item => {convert("item")})";
             if (
                 GetImmutableCollectionKind(
                     ConverterMappingProcessor.UnwrapNullable(inputMember.Type)
@@ -190,7 +203,7 @@ internal sealed class ImmutableCollectionMappingProcessor
             )
             {
                 selected =
-                    $"{input}.IsDefault ? global::System.Linq.Enumerable.Empty<{outputElementName}>() : {selected}";
+                    $"{values}.IsDefault ? global::System.Linq.Enumerable.Empty<{outputElementName}>() : {selected}";
             }
             var array = $"global::System.Linq.Enumerable.ToArray({selected})";
             var value =
@@ -199,17 +212,17 @@ internal sealed class ImmutableCollectionMappingProcessor
                     ? $"{input} is null ? null : {array}"
                     : array;
             contents.Add($"{output} = {value};");
-            return;
+            return true;
         }
 
         if (
             CollectionElementResolver.TryGetGeneric(outputType, TypeFullNames.ICollectionT, out _)
             is false
         )
-            return;
+            return false;
         var creation = _collections.BuildCollectionCreationExpression(outputType, outputElement);
         if (creation is null)
-            return;
+            return false;
         if (
             _collections.AppendNullCollectionHandling(
                 contents,
@@ -220,7 +233,7 @@ internal sealed class ImmutableCollectionMappingProcessor
             )
             is false
         )
-            return;
+            return true;
         var isImmutableArrayInput =
             GetImmutableCollectionKind(ConverterMappingProcessor.UnwrapNullable(inputMember.Type))
             == "ImmutableArray";
@@ -228,19 +241,22 @@ internal sealed class ImmutableCollectionMappingProcessor
         contents.Add($"    if ({output} is null) {output} = {creation}; else {output}.Clear();");
         if (isImmutableArrayInput)
         {
-            contents.Add($"    if ({input}.IsDefault is false)");
+            contents.Add($"    if ({values}.IsDefault is false)");
             contents.Add("    {");
-            contents.Add($"        foreach (var item in {input}) {output}.Add({convert("item")});");
+            contents.Add(
+                $"        foreach (var item in {values}) {output}.Add({convert("item")});"
+            );
             contents.Add("    }");
         }
         else
         {
-            contents.Add($"    foreach (var item in {input}) {output}.Add({convert("item")});");
+            contents.Add($"    foreach (var item in {values}) {output}.Add({convert("item")});");
         }
         contents.Add("}");
+        return true;
     }
 
-    private void AppendDictionaryMapping(
+    private bool AppendDictionaryMapping(
         List<string> contents,
         string input,
         string output,
@@ -257,9 +273,9 @@ internal sealed class ImmutableCollectionMappingProcessor
         if (outputKind is not null)
         {
             if (ValidateNullability(inputMember, outputMember) is false)
-                return;
-            var keyName = outputKey.GetGlobalFullName(includeNullability: false);
-            var valueName = outputValue.GetGlobalFullName(includeNullability: false);
+                return true;
+            var keyName = outputKey.GetGlobalFullName(includeNullability: true);
+            var valueName = outputValue.GetGlobalFullName(includeNullability: true);
             var pairType =
                 $"global::System.Collections.Generic.KeyValuePair<{keyName}, {valueName}>";
             var selected =
@@ -271,21 +287,21 @@ internal sealed class ImmutableCollectionMappingProcessor
                     ? $"{input} is null ? null : {factory}"
                     : factory;
             contents.Add($"{output} = {value};");
-            return;
+            return true;
         }
 
         if (
             CollectionElementResolver.TryGetGeneric(outputType, TypeFullNames.IDictionaryT, out _)
             is false
         )
-            return;
+            return false;
         var creation = _collections.BuildDictionaryCreationExpression(
             outputType,
             outputKey,
             outputValue
         );
         if (creation is null)
-            return;
+            return false;
         if (
             _collections.AppendNullCollectionHandling(
                 contents,
@@ -296,13 +312,14 @@ internal sealed class ImmutableCollectionMappingProcessor
             )
             is false
         )
-            return;
+            return true;
         contents.Add("{");
         contents.Add($"    if ({output} is null) {output} = {creation}; else {output}.Clear();");
         contents.Add(
             $"    foreach (var item in {input}) {output}.Add({convertKey("item.Key")}, {convertValue("item.Value")});"
         );
         contents.Add("}");
+        return true;
     }
 
     private bool ValidateNullability(MapMemberInfo inputMember, MapMemberInfo outputMember)
@@ -315,8 +332,8 @@ internal sealed class ImmutableCollectionMappingProcessor
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.NullableCollectionRequiresNullableTarget,
                 inputMember.GetSafeLocation(),
-                inputMember.AccessPath,
-                outputMember.AccessPath
+                inputMember.LogicalPath,
+                outputMember.LogicalPath
             );
             return false;
         }

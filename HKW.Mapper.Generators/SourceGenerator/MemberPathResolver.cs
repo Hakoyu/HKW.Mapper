@@ -43,7 +43,7 @@ internal sealed class MemberPathResolver
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.TargetMemberIsStatic,
                 GetPropertyDiagnosticLocation(mapTarget, property),
-                targetProperty.AccessPath
+                targetProperty.LogicalPath
             );
             return null;
         }
@@ -76,7 +76,7 @@ internal sealed class MemberPathResolver
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.FieldIsReadOnly,
                 GetPropertyDiagnosticLocation(mapTarget, property),
-                targetProperty.AccessPath,
+                targetProperty.LogicalPath,
                 nameof(MapDirections.To)
             );
             return null;
@@ -248,8 +248,8 @@ internal sealed class MemberPathResolver
                 var accessPath = string.Join(".", accessSegments);
                 return symbol switch
                 {
-                    IPropertySymbol prop => new MapMemberInfo(prop, accessPath),
-                    IFieldSymbol fld => new MapMemberInfo(fld, accessPath),
+                    IPropertySymbol prop => new MapMemberInfo(prop, accessPath, sourcePath),
+                    IFieldSymbol fld => new MapMemberInfo(fld, accessPath, sourcePath),
                     _ => null,
                 };
             }
@@ -266,6 +266,7 @@ internal sealed class MemberPathResolver
                     );
                     return null;
                 }
+                accessSegments[accessSegments.Count - 1] += "!";
                 accessSegments.Add("Value");
             }
 
@@ -319,8 +320,8 @@ internal sealed class MemberPathResolver
                 var accessPath = string.Join(".", accessSegments);
                 return symbol switch
                 {
-                    IPropertySymbol prop => new MapMemberInfo(prop, accessPath),
-                    IFieldSymbol fld => new MapMemberInfo(fld, accessPath),
+                    IPropertySymbol prop => new MapMemberInfo(prop, accessPath, targetPath),
+                    IFieldSymbol fld => new MapMemberInfo(fld, accessPath, targetPath),
                     _ => null,
                 };
             }
@@ -396,6 +397,7 @@ internal sealed class MemberPathResolver
                     );
                     return null;
                 }
+                accessSegments[accessSegments.Count - 1] += "!";
                 accessSegments.Add("Value");
             }
 
@@ -482,7 +484,7 @@ internal sealed class MemberPathResolver
         _context.ClassInfo.Diagnostics.Report(
             Descriptors.TargetMemberAccessorInaccessible,
             GetPropertyDiagnosticLocation(mapTarget, source),
-            target.AccessPath,
+            target.LogicalPath,
             accessor
         );
     }

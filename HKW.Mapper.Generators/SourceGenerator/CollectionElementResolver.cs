@@ -284,6 +284,7 @@ internal sealed class CollectionElementResolver
         }
 
         // 2. 查找外部 [MapSource] 容器声明的嵌套映射
+        _context.NeedsExternalMapSources = true;
         if (
             _context.ExternalMapSources.TryGetValue(
                 sourceType.GetGlobalFullName(includeNullability: false),

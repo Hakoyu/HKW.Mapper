@@ -33,17 +33,23 @@ public partial class Generator : IIncrementalGenerator
                 diagnostics[i].ReportTo(spc);
         });
 
-        var externalMapSourceEntries = context
+        var mapSources = context
             .SyntaxProvider.ForAttributeWithMetadataName(
                 TypeFullNames.MapSourceAttributeFullName,
                 static (node, _) => node is TypeDeclarationSyntax,
-                static (attributeContext, _) => ExtractExternalMapSourceEntries(attributeContext)
+                static (attributeContext, _) => ExtractMapSourceDirect(attributeContext)
             )
+            .Where(static item => item.HasValue)
+            .Select(static (item, _) => item!.Value)
+            .WithTrackingName("MapSourceDirect");
+
+        var externalMapSourceEntries = mapSources
+            .Select(static (item, _) => item.Entries)
             .Collect()
             .Select(static (groups, _) => FlattenExternalEntries(groups))
             .WithTrackingName("ExternalMapSourceEntries");
 
-        var mapTargetOutputs = context
+        var mapTargets = context
             .SyntaxProvider.ForAttributeWithMetadataName(
                 TypeFullNames.MapTargetAttributeFullName,
                 static (node, _) => node is TypeDeclarationSyntax,
@@ -51,56 +57,91 @@ public partial class Generator : IIncrementalGenerator
             )
             .Where(static item => item.HasValue)
             .Select(static (item, _) => item!.Value)
-            .WithTrackingName("MapTargetDirect")
-            .Combine(externalMapSourceEntries)
-            .Combine(context.CompilationProvider)
-            .Select(
-                static (pair, _) =>
-                {
-                    var (candidate, externalEntries) = pair.Left;
-                    var compilation = pair.Right;
-                    // 若当前编译不存在任何外部 [MapSource], 直接复用已在 ForAttributeWithMetadataName 生成的纯值输出
-                    if (externalEntries.IsEmpty)
-                        return candidate.DirectOutput;
-                    return ReextractMapTargetWithExternals(
-                        candidate.Identity,
-                        externalEntries,
-                        compilation
-                    ) ?? candidate.DirectOutput;
-                }
-            )
-            .WithTrackingName("MapTargetOutputs");
+            .WithTrackingName("MapTargetDirect");
 
-        var mapSourceOutputs = context
-            .SyntaxProvider.ForAttributeWithMetadataName(
-                TypeFullNames.MapSourceAttributeFullName,
-                static (node, _) => node is TypeDeclarationSyntax,
-                static (attributeContext, _) => CreateMapSourceIdentity(attributeContext)
-            )
-            .Where(static identity => identity.HasValue)
-            .Select(static (identity, _) => identity!.Value)
-            .Combine(externalMapSourceEntries)
-            .Combine(context.CompilationProvider)
-            .Select(
-                static (pair, _) => ExtractMapSource(pair.Left.Left, pair.Left.Right, pair.Right)
-            )
-            .Where(static output => output.HasValue)
-            .Select(static (output, _) => output!.Value)
-            .WithTrackingName("MapSourceOutputs");
-
-        context.RegisterSourceOutput(mapTargetOutputs, static (spc, output) =>
-            EmitCandidateOutput(spc, output)
+        RegisterOutputs(
+            context,
+            mapTargets,
+            externalMapSourceEntries,
+            "MapTargetOutputs",
+            ReextractMapTargetWithExternals
         );
-
-        context.RegisterSourceOutput(mapSourceOutputs, static (spc, output) =>
-            EmitCandidateOutput(spc, output)
+        RegisterOutputs(
+            context,
+            mapSources,
+            externalMapSourceEntries,
+            "MapSourceOutputs",
+            ExtractMapSource
         );
     }
 
-    private readonly record struct DirectMapTargetResult(
+    private readonly record struct DirectResult(
         CandidateIdentity Identity,
-        GeneratedCandidateOutput DirectOutput
+        GeneratedCandidateOutput DirectOutput,
+        EquatableArray<ExternalMapSourceEntry> Entries
     );
+
+    private readonly record struct ExternalIndex(
+        EquatableArray<ExternalMapSourceEntry> Entries,
+        EquatableArray<string> ConflictingContainers
+    );
+
+    private static void RegisterOutputs(
+        IncrementalGeneratorInitializationContext context,
+        IncrementalValuesProvider<DirectResult> candidates,
+        IncrementalValueProvider<ExternalIndex> index,
+        string trackingName,
+        Func<
+            CandidateIdentity,
+            EquatableArray<ExternalMapSourceEntry>,
+            Compilation,
+            GeneratedCandidateOutput?
+        > reextract
+    )
+    {
+        // 在合并 Compilation 之前分流, 避免无关编辑使独立映射失去缓存.
+        var resolved = candidates
+            .Combine(index)
+            .Select(
+                static (pair, _) =>
+                {
+                    var (candidate, external) = pair;
+                    var needsLookup = candidate.Identity.NeedsExternalMapSources;
+                    if (needsLookup is false && candidate.Entries.IsEmpty is false)
+                    {
+                        for (var i = 0; i < external.ConflictingContainers.Count; i++)
+                        {
+                            if (external.ConflictingContainers[i] == candidate.Identity.SymbolKey)
+                            {
+                                needsLookup = true;
+                                break;
+                            }
+                        }
+                    }
+                    return (
+                        Candidate: candidate,
+                        Entries: needsLookup
+                            ? external.Entries
+                            : EquatableArray<ExternalMapSourceEntry>.Empty
+                    );
+                }
+            );
+        var direct = resolved
+            .Where(static item => item.Entries.IsEmpty)
+            .Select(static (item, _) => item.Candidate.DirectOutput)
+            .WithTrackingName(trackingName);
+        var dependent = resolved
+            .Where(static item => item.Entries.IsEmpty is false)
+            .Combine(context.CompilationProvider)
+            .Select(
+                (pair, _) =>
+                    reextract(pair.Left.Candidate.Identity, pair.Left.Entries, pair.Right)
+                    ?? pair.Left.Candidate.DirectOutput
+            )
+            .WithTrackingName(trackingName);
+        context.RegisterSourceOutput(direct, EmitCandidateOutput);
+        context.RegisterSourceOutput(dependent, EmitCandidateOutput);
+    }
 
     private static void EmitCandidateOutput(
         SourceProductionContext spc,
@@ -114,77 +155,39 @@ public partial class Generator : IIncrementalGenerator
             spc.AddSource(output.Files[i].HintName, output.Files[i].SourceText);
     }
 
-    private static EquatableArray<ExternalMapSourceEntry> ExtractExternalMapSourceEntries(
-        GeneratorAttributeSyntaxContext attributeContext
-    )
-    {
-        if (
-            attributeContext.TargetSymbol is not INamedTypeSymbol containerSymbol
-            || attributeContext.TargetNode is not TypeDeclarationSyntax containerSyntax
-        )
-            return EquatableArray<ExternalMapSourceEntry>.Empty;
-
-        var compilation = attributeContext.SemanticModel.Compilation;
-        var mapSourceAttrSymbol = compilation.GetTypeByMetadataName(
-            TypeFullNames.MapSourceAttributeFullName
-        );
-        var attributes = GetMatchingAttributes(
-            containerSymbol,
-            mapSourceAttrSymbol,
-            TypeFullNames.MapSourceAttribute
-        );
-        if (
-            attributes.Count == 0
-            || IsPrimaryAttributeDeclaration(containerSymbol, containerSyntax, attributes) is false
-            || IsValidMapSourceContainer(containerSymbol, containerSyntax) is false
-        )
-            return EquatableArray<ExternalMapSourceEntry>.Empty;
-
-        var containerFullName = containerSymbol.GetGlobalFullName(includeNullability: false);
-        var entries = new List<ExternalMapSourceEntry>();
-        foreach (var attribute in attributes)
-        {
-            if (
-                attribute.GetInfo() is not { } info
-                || GetSourceType(attribute) is not INamedTypeSymbol sourceType
-                || info.TryGetParam<INamedTypeSymbol>("TargetType", out var targetType) is false
-                || compilation.IsSymbolAccessibleWithin(sourceType, containerSymbol) is false
-            )
-                continue;
-
-            var targetName = GetTargetName(attribute);
-            var sourceKey = sourceType.GetGlobalFullName(includeNullability: false);
-            var targetInfo = CollectionElementResolver.BuildNestedTargetInfo(
-                compilation,
-                sourceType,
-                targetType,
-                info,
-                containerFullName,
-                containerSymbol
-            );
-            entries.Add(
-                new ExternalMapSourceEntry(containerFullName, sourceKey, targetName, targetInfo)
-            );
-        }
-
-        return entries.Count == 0
-            ? EquatableArray<ExternalMapSourceEntry>.Empty
-            : new EquatableArray<ExternalMapSourceEntry>(entries);
-    }
-
-    private static EquatableArray<ExternalMapSourceEntry> FlattenExternalEntries(
+    private static ExternalIndex FlattenExternalEntries(
         ImmutableArray<EquatableArray<ExternalMapSourceEntry>> groups
     )
     {
-        var list = new List<ExternalMapSourceEntry>();
+        var entries = new List<ExternalMapSourceEntry>();
+        var winners = new Dictionary<(string Source, string Name), string>();
+        var conflicts = new HashSet<string>(StringComparer.Ordinal);
         foreach (var group in groups)
         {
             for (var i = 0; i < group.Count; i++)
-                list.Add(group[i]);
+            {
+                var entry = group[i];
+                entries.Add(entry);
+                var key = (entry.SourceTypeKey, entry.TargetName);
+                if (winners.TryGetValue(key, out var winner))
+                {
+                    if (string.CompareOrdinal(winner, entry.ContainerFullName) < 0)
+                    {
+                        conflicts.Add(entry.ContainerFullName);
+                        continue;
+                    }
+                    conflicts.Add(winner);
+                }
+                winners[key] = entry.ContainerFullName;
+            }
         }
-        return list.Count == 0
-            ? EquatableArray<ExternalMapSourceEntry>.Empty
-            : new EquatableArray<ExternalMapSourceEntry>(list);
+        entries.RemoveAll(entry =>
+            winners[(entry.SourceTypeKey, entry.TargetName)] != entry.ContainerFullName
+        );
+        return new ExternalIndex(
+            new EquatableArray<ExternalMapSourceEntry>(entries),
+            new EquatableArray<string>(conflicts.ToArray())
+        );
     }
 
     private static Dictionary<string, List<NestedElementTargetInfo>> BuildExternalLookup(
@@ -205,7 +208,7 @@ public partial class Generator : IIncrementalGenerator
         return result;
     }
 
-    private static DirectMapTargetResult? ExtractMapTargetDirect(
+    private static DirectResult? ExtractMapTargetDirect(
         GeneratorAttributeSyntaxContext attributeContext
     )
     {
@@ -235,15 +238,16 @@ public partial class Generator : IIncrementalGenerator
             syntax,
             attributes,
             compilation,
-            externalMapSources: null
+            externalMapSources: null,
+            out var needsExternalMapSources
         );
         var identity = new CandidateIdentity(
             syntax.SyntaxTree.FilePath,
             syntax.Span,
             symbol.GetGlobalFullName(includeNullability: false),
-            HasUnresolvedNestedCollections: false
+            needsExternalMapSources
         );
-        return new DirectMapTargetResult(identity, output);
+        return new DirectResult(identity, output, EquatableArray<ExternalMapSourceEntry>.Empty);
     }
 
     private static GeneratedCandidateOutput? ReextractMapTargetWithExternals(
@@ -274,7 +278,8 @@ public partial class Generator : IIncrementalGenerator
             syntax,
             attributes,
             compilation,
-            BuildExternalLookup(externalEntries)
+            BuildExternalLookup(externalEntries),
+            out _
         );
     }
 
@@ -283,9 +288,11 @@ public partial class Generator : IIncrementalGenerator
         TypeDeclarationSyntax syntax,
         List<AttributeData> attributes,
         Compilation compilation,
-        IReadOnlyDictionary<string, List<NestedElementTargetInfo>>? externalMapSources
+        IReadOnlyDictionary<string, List<NestedElementTargetInfo>>? externalMapSources,
+        out bool needsExternalMapSources
     )
     {
+        needsExternalMapSources = false;
         var deduplicationKey = $"MapTarget:{symbol.GetGlobalFullName(includeNullability: false)}";
         var diagnostics = new DiagnosticBag();
         if (symbol.IsAccessibleFromCurrentAssembly(compilation) is false)
@@ -319,7 +326,7 @@ public partial class Generator : IIncrementalGenerator
         }
 
         var classInfo = new ClassInfo(diagnostics, compilation, syntax, symbol, attributes);
-        MapperGenerator.Generate(classInfo, externalMapSources);
+        needsExternalMapSources = MapperGenerator.Generate(classInfo, externalMapSources);
         var file = ClassSourceWriter.Build(classInfo);
 
         return new GeneratedCandidateOutput(
@@ -329,7 +336,7 @@ public partial class Generator : IIncrementalGenerator
         );
     }
 
-    private static CandidateIdentity? CreateMapSourceIdentity(
+    private static DirectResult? ExtractMapSourceDirect(
         GeneratorAttributeSyntaxContext attributeContext
     )
     {
@@ -354,11 +361,26 @@ public partial class Generator : IIncrementalGenerator
         )
             return null;
 
-        return new CandidateIdentity(
+        var entries = new List<ExternalMapSourceEntry>();
+        var output = GenerateMapSourceOutput(
+            containerSymbol,
+            containerSyntax,
+            attributes,
+            compilation,
+            EquatableArray<ExternalMapSourceEntry>.Empty,
+            entries,
+            out var needsExternalMapSources
+        );
+        var identity = new CandidateIdentity(
             containerSyntax.SyntaxTree.FilePath,
             containerSyntax.Span,
             containerSymbol.GetGlobalFullName(includeNullability: false),
-            HasUnresolvedNestedCollections: false
+            needsExternalMapSources
+        );
+        return new DirectResult(
+            identity,
+            output,
+            new EquatableArray<ExternalMapSourceEntry>(entries)
         );
     }
 
@@ -382,9 +404,6 @@ public partial class Generator : IIncrementalGenerator
         var mapSourceAttrSymbol = compilation.GetTypeByMetadataName(
             TypeFullNames.MapSourceAttributeFullName
         );
-        var mapTargetAttrSymbol = compilation.GetTypeByMetadataName(
-            TypeFullNames.MapTargetAttributeFullName
-        );
         var attributes = GetMatchingAttributes(
             containerSymbol,
             mapSourceAttrSymbol,
@@ -396,6 +415,31 @@ public partial class Generator : IIncrementalGenerator
         )
             return null;
 
+        return GenerateMapSourceOutput(
+            containerSymbol,
+            containerSyntax,
+            attributes,
+            compilation,
+            externalEntries,
+            null,
+            out _
+        );
+    }
+
+    private static GeneratedCandidateOutput GenerateMapSourceOutput(
+        INamedTypeSymbol containerSymbol,
+        TypeDeclarationSyntax containerSyntax,
+        List<AttributeData> attributes,
+        Compilation compilation,
+        EquatableArray<ExternalMapSourceEntry> externalEntries,
+        List<ExternalMapSourceEntry>? localEntries,
+        out bool needsExternalMapSources
+    )
+    {
+        needsExternalMapSources = false;
+        var mapTargetAttrSymbol = compilation.GetTypeByMetadataName(
+            TypeFullNames.MapTargetAttributeFullName
+        );
         var containerFullName = containerSymbol.GetGlobalFullName(includeNullability: false);
         var deduplicationKey = $"MapSource:{containerFullName}";
 
@@ -504,7 +548,33 @@ public partial class Generator : IIncrementalGenerator
                 containerSymbol,
                 containerSyntax
             );
-            MapperGenerator.Generate(classInfo, externalMapSources);
+            // 仅发布通过 MapTargetInfo 配置校验和本地名称检查的映射.
+            if (localEntries is not null)
+            {
+                foreach (var target in classInfo.MapTargets)
+                {
+                    var attribute = validAttributes.First(a =>
+                        GetTargetName(a) == target.TargetName
+                    );
+                    var targetInfo = CollectionElementResolver.BuildNestedTargetInfo(
+                        compilation,
+                        sourceType,
+                        target.TargetType,
+                        attribute.GetInfo()!,
+                        containerFullName,
+                        containerSymbol
+                    );
+                    localEntries.Add(
+                        new ExternalMapSourceEntry(
+                            containerFullName,
+                            sourceKey,
+                            target.TargetName,
+                            targetInfo
+                        )
+                    );
+                }
+            }
+            needsExternalMapSources |= MapperGenerator.Generate(classInfo, externalMapSources);
             files.Add(ClassSourceWriter.Build(classInfo));
         }
 

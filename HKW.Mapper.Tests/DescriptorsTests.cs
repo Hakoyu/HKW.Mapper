@@ -2216,6 +2216,30 @@ public sealed class DescriptorsTests
         Assert.IsFalse(diagnostics.Any(x => x.Severity == DiagnosticSeverity.Error));
     }
 
+    [TestMethod]
+    public void UnsupportedCollectionOutputsReportIncompatibleMembers()
+    {
+        var diagnostics = RunGenerator(
+            WithUsings(
+                """
+                using System.Collections.Generic;
+                using System.Collections.Immutable;
+                public class Custom(int capacity) : List<int>(capacity);
+                [MapTarget(typeof(Target))]
+                public class Source {
+                    public ImmutableList<int> Values { get; set; }
+                    public List<int> Other { get; set; }
+                }
+                public class Target {
+                    public IReadOnlyList<int> Values { get; set; }
+                    public Custom Other { get; set; }
+                }
+                """
+            )
+        );
+        Assert.AreEqual(2, diagnostics.Count(d => d.Id == "MAP0005"));
+    }
+
     private static string Basic(
         string sourceProperty,
         string targetProperty,

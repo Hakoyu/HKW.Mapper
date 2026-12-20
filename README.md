@@ -131,6 +131,8 @@ var dto = user.MapTo((UserDto?)null, 3);
 
 生成器仍以 `netstandard2.0` 为目标，并只在消费项目的编译中实际存在相应 Immutable/Frozen 类型时生成相关 API 调用；Frozen 集合通常要求消费项目使用支持 `System.Collections.Frozen` 的目标框架。
 
+`ImmutableArray<T>?` 的 `null` 和未初始化值含义不同：前者映射到可空目标时保留 `null`，后者映射为空集合。只校验成员实际启用的方向。若输出集合无法构造或不支持写入（例如 `IReadOnlyList<T>`），请指定转换器或禁用该方向，否则会报告 `MAP0005`。
+
 ## 属性配置
 
 ### 忽略属性
@@ -222,6 +224,8 @@ public sealed class User
 `MapTo` 读取 `source.Address.City.Name`，`MapFrom` 写回同一路径。省略目标成员名时仍使用被标注成员名，不使用 `SourcePath` 的最后一段。源路径可以混合属性与字段，但包含字段时必须启用 `MapFields = true`。路径不会创建中间对象或生成 null 条件访问；转换器收到的 `MapConvertArgs.SourcePropertyName` 是完整源路径。
 
 `MapCompositePropertyAttribute` 同样支持 `SourcePath`，并通过 `MapCompositeConvertArgs.SourcePropertyName` 传递完整路径。反向映射要求路径叶成员可写；值类型中间属性必须按引用返回，否则生成器会报告诊断。
+
+可空结构体作为路径中间段时，只支持读取。生成代码读取其 `Value`，无值时抛出 `InvalidOperationException`。转换器接收的路径仍为声明时的名称，例如 `Box.Code`。
 
 ### 条件映射
 

@@ -465,7 +465,72 @@ public sealed class IncrementalGeneratorTests
     }
 
     [TestMethod]
-    public void UnrelatedFileEdit_KeepsMapTargetDirectAndOutputsCached()
+    [DataRow("public class Bad;", "MAP0003")]
+    [DataRow("public class Bad(Other s, Dto t) : MapperConfigBase<Other, Dto>(s, t);", "MAP0018")]
+    [DataRow(
+        "public abstract class Bad(Item s, Dto t) : MapperConfigBase<Item, Dto>(s, t);",
+        "MAP0056"
+    )]
+    public void InvalidExternalConfig_IsNotUsedForNestedMapping(string config, string diagnostic)
+    {
+        AssertSkippedMapping(
+            $$"""
+            {{config}}
+            [MapSource(typeof(Item), typeof(Dto), typeof(Bad))]
+            public static partial class Skipped;
+            """,
+            diagnostic
+        );
+    }
+
+    [TestMethod]
+    [DataRow("[MapTarget(typeof(Other), TargetName = \"Shared\")]")]
+    [DataRow(
+        "[MapSource(typeof(Item), typeof(Other), TargetName = \"Shared\")] public static partial class First;"
+    )]
+    public void ConflictingExternalMapping_IsNotUsedForNestedMapping(string winner)
+    {
+        AssertSkippedMapping(
+            $$"""
+            [MapSource(typeof(Item), typeof(Dto), TargetName = "Shared")]
+            public static partial class Skipped;
+            {{winner}}
+            """,
+            "MAP0048"
+        );
+    }
+
+    private static void AssertSkippedMapping(string declarations, string diagnostic)
+    {
+        var source = WithUsings(
+            $$"""
+            namespace SampleApp;
+            {{declarations}}
+            public class Item { public int Id { get; set; } }
+            public class Other { public int Id { get; set; } }
+            public class Dto { public int Id { get; set; } }
+            [MapTarget(typeof(HolderDto))]
+            public class Holder { public Item[] Items { get; set; } = []; }
+            public class HolderDto { public Dto[] Items { get; set; } = []; }
+            """
+        );
+        var result = TestHelper.RunGenerator<HKW.Mapper.SourceGenerator.Generator>(
+            [source],
+            additionalReferences: MapperReferences,
+            parseOptions: ParseOptions
+        );
+        var run = result.Driver.GetRunResult();
+        Assert.AreEqual(1, run.Diagnostics.Count(d => d.Id == diagnostic));
+        var holder = run
+            .GeneratedTrees.Select(t => t.ToString())
+            .Single(t => t.Contains("HolderMapExtensions"));
+        Assert.IsFalse(holder.Contains("Skipped.Map"));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void UnrelatedFileEdit_KeepsMapTargetDirectAndOutputsCached(bool withMapSource)
     {
         var modelSource = WithUsings(
             """
@@ -483,6 +548,13 @@ public sealed class IncrementalGeneratorTests
             }
             """
         );
+        if (withMapSource)
+            modelSource += """
+
+                [MapSource(typeof(External), typeof(Target))]
+                public static partial class Mappings;
+                public class External { public int Id { get; set; } }
+                """;
         var unrelatedInitial =
             "namespace SampleApp; public sealed class Unrelated { public int A { get; set; } }";
         var unrelatedUpdated =
@@ -534,18 +606,23 @@ public sealed class IncrementalGeneratorTests
             $"Expected cached/unchanged MapTargetDirect, got: {string.Join(", ", directReasons)}"
         );
 
-        var outputReasons = runResult
-            .TrackedSteps["MapTargetOutputs"]
-            .SelectMany(static step => step.Outputs)
-            .Select(static output => output.Reason)
-            .ToArray();
-        Assert.IsTrue(outputReasons.Length > 0);
-        Assert.IsTrue(
-            outputReasons.All(static r =>
-                r is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged
-            ),
-            $"Expected cached/unchanged MapTargetOutputs, got: {string.Join(", ", outputReasons)}"
-        );
+        AssertCached("MapTargetOutputs");
+        if (withMapSource)
+            AssertCached("MapSourceOutputs");
+
+        void AssertCached(string name)
+        {
+            var reasons = runResult
+                .TrackedSteps[name]
+                .SelectMany(static step => step.Outputs)
+                .Select(static output => output.Reason)
+                .ToArray();
+            Assert.IsTrue(reasons.Length > 0);
+            Assert.IsTrue(
+                reasons.All(static r => r is IncrementalStepRunReason.Cached),
+                $"Expected cached {name}, got: {string.Join(", ", reasons)}"
+            );
+        }
     }
 
     private static string WithUsings(string source) => "using HKW.Mapper;\n" + source;

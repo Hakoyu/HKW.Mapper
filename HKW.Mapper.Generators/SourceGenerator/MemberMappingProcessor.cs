@@ -250,7 +250,7 @@ internal sealed class MemberMappingProcessor
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.ConditionalTargetMemberCannotBeInitialized,
                 location,
-                targetProperty.AccessPath
+                targetProperty.LogicalPath
             );
             direction &= ~MapDirections.To;
         }
@@ -300,7 +300,7 @@ internal sealed class MemberMappingProcessor
             is false
         )
         {
-            MapProperty(mapTarget, sourceProperty, attributeInfo, targetProperty);
+            MapProperty(mapTarget, sourceProperty, attributeInfo, targetProperty, direction);
         }
         _actions.TryReplacePropertyAction(
             mapTarget,
@@ -351,7 +351,8 @@ internal sealed class MemberMappingProcessor
         MapTargetInfo mapTarget,
         MapMemberInfo propertySymbol,
         AttributeInfo? attributeInfo,
-        MapMemberInfo targetProperty
+        MapMemberInfo targetProperty,
+        MapDirections direction
     )
     {
         if (attributeInfo?.TryGetParam<MapPropertyType>("MapType", out var mapType) is not true)
@@ -368,7 +369,9 @@ internal sealed class MemberMappingProcessor
             return;
         }
 
-        if (_collections.TryMapComplexProperty(mapTarget, propertySymbol, targetProperty))
+        if (
+            _collections.TryMapComplexProperty(mapTarget, propertySymbol, targetProperty, direction)
+        )
             return;
 
         var sourceType = ConverterMappingProcessor.UnwrapNullable(propertySymbol.Type);
@@ -448,13 +451,13 @@ internal sealed class MemberMappingProcessor
         {
             return $"({unwrappedTypeName}){sourceExpression}.{nameof(ICloneable.Clone)}()";
         }
-        if (sourceNullable && targetNullable)
-        {
-            return $"{sourceExpression} is null ? null : ({unwrappedTypeName}){sourceExpression}.{nameof(ICloneable.Clone)}()";
-        }
         if (sourceNullable)
         {
-            return $"{sourceExpression} is null ? default! : ({unwrappedTypeName}){sourceExpression}.{nameof(ICloneable.Clone)}()";
+            var value = sourceMemberType.IsValueType
+                ? $"{sourceExpression}.Value"
+                : sourceExpression;
+            var fallback = targetNullable ? "null" : "default!";
+            return $"{sourceExpression} is null ? {fallback} : ({unwrappedTypeName}){value}.{nameof(ICloneable.Clone)}()";
         }
         return $"({targetMemberType.GetGlobalFullName()}){sourceExpression}?.{nameof(ICloneable.Clone)}()!";
     }

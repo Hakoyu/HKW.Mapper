@@ -23,6 +23,7 @@ internal sealed class MapperGenerationContext
     }
 
     internal ClassInfo ClassInfo { get; }
+    internal bool NeedsExternalMapSources { get; set; }
     internal IReadOnlyDictionary<string, List<NestedElementTargetInfo>> ExternalMapSources { get; }
     internal Dictionary<
         MapTargetInfo,

@@ -5,12 +5,14 @@ namespace HKW.Mapper.SourceGenerator;
 
 internal sealed class MapperGenerator
 {
-    public static void Generate(
+    public static bool Generate(
         ClassInfo classInfo,
         IReadOnlyDictionary<string, List<NestedElementTargetInfo>>? externalMapSources = null
     )
     {
-        new MapperGenerator(classInfo, externalMapSources).Execute();
+        var generator = new MapperGenerator(classInfo, externalMapSources);
+        generator.Execute();
+        return generator._context.NeedsExternalMapSources;
     }
 
     private readonly MapperGenerationContext _context;

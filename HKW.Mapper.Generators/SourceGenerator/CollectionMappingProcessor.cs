@@ -25,7 +25,8 @@ internal sealed class CollectionMappingProcessor
     internal bool TryMapComplexProperty(
         MapTargetInfo mapTarget,
         MapMemberInfo sourceProperty,
-        MapMemberInfo targetProperty
+        MapMemberInfo targetProperty,
+        MapDirections direction
     )
     {
         var sourceType = ConverterMappingProcessor.UnwrapNullable(sourceProperty.Type);
@@ -37,7 +38,8 @@ internal sealed class CollectionMappingProcessor
                 sourceProperty,
                 targetProperty,
                 sourceType,
-                targetType
+                targetType,
+                direction
             )
         )
             return true;
@@ -56,7 +58,7 @@ internal sealed class CollectionMappingProcessor
                 return false;
             var source = $"{MapTargetInfo.SourceParamName}.{sourceProperty.EscapedAccessPath}";
             var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}";
-            if (map.CanMapTo && mapTarget.Direction.HasFlag(MapDirections.To))
+            if (map.CanMapTo && direction.HasFlag(MapDirections.To))
             {
                 if (
                     AppendNullCollectionHandling(
@@ -70,7 +72,7 @@ internal sealed class CollectionMappingProcessor
                 {
                     mapTarget.MapToMethod.Contents.Add("{");
                     mapTarget.MapToMethod.Contents.Add(
-                        $"    {target} = new {targetArrayElem.GetGlobalFullName(includeNullability: false)}[{source}.Length];"
+                        $"    {target} = new {targetArrayElem.GetGlobalFullName(includeNullability: true)}[{source}.Length];"
                     );
                     mapTarget.MapToMethod.Contents.Add(
                         $"    for (var i = 0; i < {source}.Length; i++)"
@@ -82,7 +84,7 @@ internal sealed class CollectionMappingProcessor
                 }
             }
 
-            if (map.CanMapFrom && mapTarget.Direction.HasFlag(MapDirections.From))
+            if (map.CanMapFrom && direction.HasFlag(MapDirections.From))
             {
                 if (
                     AppendNullCollectionHandling(
@@ -96,7 +98,7 @@ internal sealed class CollectionMappingProcessor
                 {
                     mapTarget.MapFromMethod.Contents.Add("{");
                     mapTarget.MapFromMethod.Contents.Add(
-                        $"    {source} = new {sourceArrayElem.GetGlobalFullName(includeNullability: false)}[{target}.Length];"
+                        $"    {source} = new {sourceArrayElem.GetGlobalFullName(includeNullability: true)}[{target}.Length];"
                     );
                     mapTarget.MapFromMethod.Contents.Add(
                         $"    for (var i = 0; i < {target}.Length; i++)"
@@ -116,7 +118,8 @@ internal sealed class CollectionMappingProcessor
                 sourceProperty,
                 targetProperty,
                 sourceType,
-                targetType
+                targetType,
+                direction
             )
         )
             return true;
@@ -127,7 +130,8 @@ internal sealed class CollectionMappingProcessor
                 sourceProperty,
                 targetProperty,
                 sourceType,
-                targetType
+                targetType,
+                direction
             )
         )
             return true;
@@ -140,7 +144,8 @@ internal sealed class CollectionMappingProcessor
         MapMemberInfo sourceProperty,
         MapMemberInfo targetProperty,
         ITypeSymbol sourceType,
-        ITypeSymbol targetType
+        ITypeSymbol targetType,
+        MapDirections direction
     )
     {
         if (
@@ -164,31 +169,39 @@ internal sealed class CollectionMappingProcessor
             return false;
         var source = $"{MapTargetInfo.SourceParamName}.{sourceProperty.EscapedAccessPath}";
         var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}";
-        if (map.CanMapTo && mapTarget.Direction.HasFlag(MapDirections.To))
+        if (map.CanMapTo && direction.HasFlag(MapDirections.To))
         {
-            AppendMutableCollectionMapping(
-                mapTarget.MapToMethod.Contents,
-                source,
-                target,
-                sourceProperty,
-                targetProperty,
-                targetType,
-                targetElement,
-                map.ToTarget!
-            );
+            if (
+                AppendMutableCollectionMapping(
+                    mapTarget.MapToMethod.Contents,
+                    source,
+                    target,
+                    sourceProperty,
+                    targetProperty,
+                    targetType,
+                    targetElement,
+                    map.ToTarget!
+                )
+                is false
+            )
+                ReportUnsupportedOutput(mapTarget, sourceProperty, targetProperty);
         }
-        if (map.CanMapFrom && mapTarget.Direction.HasFlag(MapDirections.From))
+        if (map.CanMapFrom && direction.HasFlag(MapDirections.From))
         {
-            AppendMutableCollectionMapping(
-                mapTarget.MapFromMethod.Contents,
-                target,
-                source,
-                targetProperty,
-                sourceProperty,
-                sourceType,
-                sourceElement,
-                map.ToSource!
-            );
+            if (
+                AppendMutableCollectionMapping(
+                    mapTarget.MapFromMethod.Contents,
+                    target,
+                    source,
+                    targetProperty,
+                    sourceProperty,
+                    sourceType,
+                    sourceElement,
+                    map.ToSource!
+                )
+                is false
+            )
+                ReportUnsupportedOutput(mapTarget, sourceProperty, targetProperty);
         }
         return true;
     }
@@ -198,7 +211,8 @@ internal sealed class CollectionMappingProcessor
         MapMemberInfo sourceProperty,
         MapMemberInfo targetProperty,
         ITypeSymbol sourceType,
-        ITypeSymbol targetType
+        ITypeSymbol targetType,
+        MapDirections direction
     )
     {
         if (
@@ -225,44 +239,48 @@ internal sealed class CollectionMappingProcessor
             return false;
         var source = $"{MapTargetInfo.SourceParamName}.{sourceProperty.EscapedAccessPath}";
         var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}";
-        if (keyMap.CanMapTo && valueMap.CanMapTo && mapTarget.Direction.HasFlag(MapDirections.To))
+        if (keyMap.CanMapTo && valueMap.CanMapTo && direction.HasFlag(MapDirections.To))
         {
-            AppendMutableDictionaryMapping(
-                mapTarget.MapToMethod.Contents,
-                source,
-                target,
-                sourceProperty,
-                targetProperty,
-                targetType,
-                targetKey,
-                targetValue,
-                keyMap.ToTarget!,
-                valueMap.ToTarget!
-            );
+            if (
+                AppendMutableDictionaryMapping(
+                    mapTarget.MapToMethod.Contents,
+                    source,
+                    target,
+                    sourceProperty,
+                    targetProperty,
+                    targetType,
+                    targetKey,
+                    targetValue,
+                    keyMap.ToTarget!,
+                    valueMap.ToTarget!
+                )
+                is false
+            )
+                ReportUnsupportedOutput(mapTarget, sourceProperty, targetProperty);
         }
-        if (
-            keyMap.CanMapFrom
-            && valueMap.CanMapFrom
-            && mapTarget.Direction.HasFlag(MapDirections.From)
-        )
+        if (keyMap.CanMapFrom && valueMap.CanMapFrom && direction.HasFlag(MapDirections.From))
         {
-            AppendMutableDictionaryMapping(
-                mapTarget.MapFromMethod.Contents,
-                target,
-                source,
-                targetProperty,
-                sourceProperty,
-                sourceType,
-                sourceKey,
-                sourceValue,
-                keyMap.ToSource!,
-                valueMap.ToSource!
-            );
+            if (
+                AppendMutableDictionaryMapping(
+                    mapTarget.MapFromMethod.Contents,
+                    target,
+                    source,
+                    targetProperty,
+                    sourceProperty,
+                    sourceType,
+                    sourceKey,
+                    sourceValue,
+                    keyMap.ToSource!,
+                    valueMap.ToSource!
+                )
+                is false
+            )
+                ReportUnsupportedOutput(mapTarget, sourceProperty, targetProperty);
         }
         return (keyMap.CanMapTo && valueMap.CanMapTo) || (keyMap.CanMapFrom && valueMap.CanMapFrom);
     }
 
-    private void AppendMutableCollectionMapping(
+    private bool AppendMutableCollectionMapping(
         List<string> contents,
         string input,
         string output,
@@ -275,21 +293,21 @@ internal sealed class CollectionMappingProcessor
     {
         var creation = BuildCollectionCreationExpression(outputType, outputElement);
         if (creation is null && outputType is not IArrayTypeSymbol { Rank: 1 })
-            return;
+            return false;
         if (
             AppendNullCollectionHandling(contents, input, output, inputMember, outputMember)
             is false
         )
-            return;
+            return true;
 
         if (outputType is IArrayTypeSymbol { Rank: 1 } outputArray)
         {
             contents.Add(
                 $"{output} = global::System.Linq.Enumerable.ToArray<"
-                    + $"{outputArray.ElementType.GetGlobalFullName(includeNullability: false)}>("
+                    + $"{outputArray.ElementType.GetGlobalFullName(includeNullability: true)}>("
                     + $"global::System.Linq.Enumerable.Select({input}, item => {convert("item")}));"
             );
-            return;
+            return true;
         }
 
         contents.Add("{");
@@ -297,9 +315,10 @@ internal sealed class CollectionMappingProcessor
         contents.Add($"    foreach (var item in {input})");
         contents.Add($"        {output}.Add({convert("item")});");
         contents.Add("}");
+        return true;
     }
 
-    private void AppendMutableDictionaryMapping(
+    private bool AppendMutableDictionaryMapping(
         List<string> contents,
         string input,
         string output,
@@ -314,12 +333,12 @@ internal sealed class CollectionMappingProcessor
     {
         var creation = BuildDictionaryCreationExpression(outputType, outputKey, outputValue);
         if (creation is null)
-            return;
+            return false;
         if (
             AppendNullCollectionHandling(contents, input, output, inputMember, outputMember)
             is false
         )
-            return;
+            return true;
         contents.Add("{");
         contents.Add($"    if ({output} is null) {output} = {creation}; else {output}.Clear();");
         contents.Add($"    foreach (var item in {input})");
@@ -327,6 +346,20 @@ internal sealed class CollectionMappingProcessor
             $"        {output}.Add({convertKey("item.Key")}, {convertValue("item.Value")});"
         );
         contents.Add("}");
+        return true;
+    }
+
+    internal void ReportUnsupportedOutput(
+        MapTargetInfo mapTarget,
+        MapMemberInfo source,
+        MapMemberInfo target
+    )
+    {
+        _context.ClassInfo.Diagnostics.Report(
+            Descriptors.TargetMemberTypeIncompatible,
+            source.GetSafeLocation(mapTarget.MapTargetLocation),
+            target.ToString()
+        );
     }
 
     internal bool AppendNullCollectionHandling(
@@ -346,8 +379,8 @@ internal sealed class CollectionMappingProcessor
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.NullableCollectionRequiresNullableTarget,
                 inputMember.GetSafeLocation(),
-                inputMember.AccessPath,
-                outputMember.AccessPath
+                inputMember.LogicalPath,
+                outputMember.LogicalPath
             );
             return false;
         }
@@ -379,7 +412,7 @@ internal sealed class CollectionMappingProcessor
             return null;
         var originalName =
             $"{interfaceType.OriginalDefinition.ContainingNamespace}.{interfaceType.OriginalDefinition.MetadataName}";
-        var element = outputElement.GetGlobalFullName(includeNullability: false);
+        var element = outputElement.GetGlobalFullName(includeNullability: true);
         return originalName switch
         {
             "System.Collections.Generic.ISet`1" =>
@@ -412,8 +445,8 @@ internal sealed class CollectionMappingProcessor
             $"{interfaceType.OriginalDefinition.ContainingNamespace}.{interfaceType.OriginalDefinition.MetadataName}";
         if (originalName != "System.Collections.Generic.IDictionary`2")
             return null;
-        var key = outputKey.GetGlobalFullName(includeNullability: false);
-        var value = outputValue.GetGlobalFullName(includeNullability: false);
+        var key = outputKey.GetGlobalFullName(includeNullability: true);
+        var value = outputValue.GetGlobalFullName(includeNullability: true);
         return $"new global::System.Collections.Generic.Dictionary<{key}, {value}>()";
     }
 }

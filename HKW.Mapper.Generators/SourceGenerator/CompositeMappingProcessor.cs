@@ -152,7 +152,7 @@ internal sealed class CompositeMappingProcessor
                     _context.ClassInfo.Diagnostics.Report(
                         Descriptors.ConditionalTargetMemberCannotBeInitialized,
                         location,
-                        targetProperty.AccessPath
+                        targetProperty.LogicalPath
                     );
                 }
                 direction &= ~MapDirections.To;
@@ -185,7 +185,7 @@ internal sealed class CompositeMappingProcessor
             targetProperties.Select(x => x.Name).ToArray()
         );
         var convertArgs =
-            $"new global::HKW.Mapper.MapCompositeConvertArgs({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName}, \"{propertySymbol.AccessPath}\", {targetPropertyNamesField})";
+            $"new global::HKW.Mapper.MapCompositeConvertArgs({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName}, \"{propertySymbol.LogicalPath}\", {targetPropertyNamesField})";
         var needsInnerScope = mapToCondition is MapMemberCondition.None;
         if (needsInnerScope)
             mapTarget.MapToMethod.Contents.Add("{");
@@ -256,7 +256,7 @@ internal sealed class CompositeMappingProcessor
                 _context.ClassInfo.Diagnostics.Report(
                     Descriptors.InitTargetMemberCannotBeCreated,
                     location,
-                    targetProperty.AccessPath
+                    targetProperty.LogicalPath
                 );
             }
         }

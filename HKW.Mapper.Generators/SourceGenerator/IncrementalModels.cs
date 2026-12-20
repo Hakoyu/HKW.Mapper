@@ -188,7 +188,7 @@ namespace HKW.Mapper.SourceGenerator
         string FilePath,
         TextSpan Span,
         string SymbolKey,
-        bool HasUnresolvedNestedCollections
+        bool NeedsExternalMapSources
     );
 
     /// <summary>

@@ -46,7 +46,16 @@ internal static class GeneratorExtensions
             return accessPath;
         if (accessPath.IndexOf('.') < 0)
             return EscapeIdentifier(accessPath);
-        return string.Join(".", accessPath.Split('.').Select(EscapeIdentifier));
+        return string.Join(
+            ".",
+            accessPath
+                .Split('.')
+                .Select(static segment =>
+                    segment.EndsWith("!", StringComparison.Ordinal)
+                        ? EscapeIdentifier(segment.Substring(0, segment.Length - 1)) + "!"
+                        : EscapeIdentifier(segment)
+                )
+        );
     }
 
     public static INamedTypeSymbol? FindClosedBaseType(

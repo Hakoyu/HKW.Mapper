@@ -71,7 +71,7 @@ internal sealed class MappingActionBuilder
         var addedCount = mapTarget.MapToMethod.Contents.Count - contentStart;
         if (addedCount <= 0)
             return;
-        if (targetMember.AccessPath.IndexOf('.') >= 0 || hasLifecycleActions)
+        if (targetMember.LogicalPath.IndexOf('.') >= 0 || hasLifecycleActions)
         {
             if (targetMember.IsInitOnly)
             {
@@ -79,7 +79,7 @@ internal sealed class MappingActionBuilder
                 _context.ClassInfo.Diagnostics.Report(
                     Descriptors.InitTargetMemberCannotBeCreated,
                     sourceMember.GetSafeLocation(mapTarget.MapTargetLocation),
-                    targetMember.AccessPath
+                    targetMember.LogicalPath
                 );
             }
             return;
@@ -108,7 +108,7 @@ internal sealed class MappingActionBuilder
                 _context.ClassInfo.Diagnostics.Report(
                     Descriptors.InitTargetMemberCannotBeCreated,
                     sourceMember.GetSafeLocation(mapTarget.MapTargetLocation),
-                    targetMember.AccessPath
+                    targetMember.LogicalPath
                 );
                 return;
             }
@@ -125,7 +125,7 @@ internal sealed class MappingActionBuilder
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.InitTargetMemberCannotBeCreated,
                 sourceMember.GetSafeLocation(mapTarget.MapTargetLocation),
-                targetMember.AccessPath
+                targetMember.LogicalPath
             );
         }
     }
@@ -145,7 +145,7 @@ internal sealed class MappingActionBuilder
         _context.ClassInfo.Diagnostics.Report(
             Descriptors.InitOnlySourceMemberCannotMapFrom,
             sourceMember.GetSafeLocation(mapTarget.MapTargetLocation),
-            sourceMember.AccessPath
+            sourceMember.LogicalPath
         );
     }
 
@@ -361,7 +361,7 @@ internal sealed class MappingActionBuilder
         foreach (var targetProperty in targetProperties)
         {
             if (
-                mappedProperties.TryGetValue(targetProperty.AccessPath, out var mappings)
+                mappedProperties.TryGetValue(targetProperty.LogicalPath, out var mappings)
                 && mappings.FirstOrDefault(mapping => (mapping.Direction & direction) != 0)
                     is var conflictingMapping
                 && conflictingMapping.Source is not null
@@ -372,17 +372,17 @@ internal sealed class MappingActionBuilder
                     sourceProperty.GetSafeLocation(mapTarget.MapTargetLocation),
                     conflictingMapping.Source.Name,
                     sourceProperty.Name,
-                    targetProperty.AccessPath
+                    targetProperty.LogicalPath
                 );
                 return false;
             }
         }
         foreach (var targetProperty in targetProperties)
         {
-            if (mappedProperties.TryGetValue(targetProperty.AccessPath, out var mappings) is false)
+            if (mappedProperties.TryGetValue(targetProperty.LogicalPath, out var mappings) is false)
             {
                 mappings = [];
-                mappedProperties.Add(targetProperty.AccessPath, mappings);
+                mappedProperties.Add(targetProperty.LogicalPath, mappings);
             }
             mappings.Add((sourceProperty, direction));
         }

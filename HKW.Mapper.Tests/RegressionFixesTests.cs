@@ -6,6 +6,153 @@ namespace HKW.Mapper.Tests;
 public sealed class RegressionFixesTests
 {
     [TestMethod]
+    public void NullableArraysDistinguishNullDefaultAndValues()
+    {
+        var source = new ReviewSource();
+        var target = new ReviewTarget
+        {
+            List = [9],
+            Array = [9],
+            Frozen = [9],
+        };
+        source.MapTo(target);
+        Assert.IsNull(target.List);
+        Assert.IsNull(target.Array);
+        Assert.IsNull(target.Frozen);
+        source.List = source.Array = source.Frozen = default(ImmutableArray<int>);
+        source.MapTo(target);
+        Assert.AreEqual(0, target.List!.Count);
+        Assert.AreEqual(0, target.Array!.Length);
+        Assert.IsTrue(target.Frozen!.Value.IsEmpty);
+        source.List = source.Array = source.Frozen = ImmutableArray.Create(7);
+        source.MapTo(target);
+        Assert.AreEqual(7, target.List.Single());
+        Assert.AreEqual(7, target.Array.Single());
+        source.MapFrom(new ReviewTarget { Frozen = ImmutableArray.Create(42) });
+        Assert.AreEqual(42, source.Frozen!.Value.Single());
+        Assert.IsFalse(source.List.HasValue);
+    }
+
+    [TestMethod]
+    public void NullableClonesAndPathsPreserveDeclaredNames()
+    {
+        var source = new ReviewSource
+        {
+            Token = new(11),
+            Other = new(12),
+            Box = new(22),
+            Items = [null, "item"],
+        };
+        var target = source.MapTo(new ReviewTarget());
+        Assert.IsTrue(target.Token!.Value.WasCloned);
+        Assert.IsTrue(target.Other.WasCloned);
+        Assert.AreEqual("Box.Code:22", target.Text);
+        Assert.IsNull(target.Items[0]);
+        Assert.AreEqual("item", target.Items[1]);
+        new ReviewSource().MapTo(target);
+        Assert.IsNull(target.Token);
+        Assert.AreEqual(default(ValueCloneToken), target.Other);
+        source.MapFrom(target);
+        Assert.AreEqual("Box.Code:33", source.Description);
+    }
+
+    [TestMethod]
+    public void OnlyEnabledCollectionDirectionsValidateNullability()
+    {
+        var source = new DirectionSource
+        {
+            Values = [5],
+            Lookup = new() { [1] = null },
+        };
+        var target = source.MapTo(new DirectionTarget { Names = ["first", null] });
+        Assert.AreEqual(5, target.Values!.Single());
+        Assert.IsNull(target.Lookup![1]);
+        source.MapFrom(target);
+        Assert.IsNull(source.Names![1]);
+    }
+
+    [MapTarget(typeof(DirectionTarget))]
+    public sealed class DirectionSource
+    {
+        [MapProperty(typeof(DirectionTarget), Direction = MapDirections.To)]
+        public int[] Values { get; set; } = [];
+
+        [MapProperty(typeof(DirectionTarget), Direction = MapDirections.To)]
+        public Dictionary<int, string?> Lookup { get; set; } = [];
+
+        [MapProperty(typeof(DirectionTarget), Direction = MapDirections.From)]
+        public IList<string?>? Names { get; set; }
+    }
+
+    public sealed class DirectionTarget
+    {
+        public int[]? Values { get; set; }
+        public ImmutableDictionary<int, string?>? Lookup { get; set; }
+        public List<string?> Names { get; set; } = [];
+    }
+
+    [MapTarget(typeof(ReviewTarget))]
+    public sealed class ReviewSource
+    {
+        public ImmutableArray<int>? List { get; set; }
+        public ImmutableArray<int>? Array { get; set; }
+        public ImmutableArray<int>? Frozen { get; set; }
+        public ValueCloneToken? Token { get; set; }
+        public ValueCloneToken? Other { get; set; }
+        public List<string?> Items { get; set; } = [];
+
+        [MapProperty(typeof(ReviewTarget), Direction = MapDirections.To)]
+        public ImmutableArray<int> OnlyTo { get; set; }
+
+        [MapProperty(
+            typeof(ReviewTarget),
+            "Text",
+            typeof(PathConverter),
+            SourcePath = "Box.Code",
+            Direction = MapDirections.To
+        )]
+        public ValueCloneToken? Box { get; set; } = new ValueCloneToken(0);
+
+        [MapProperty(
+            typeof(ReviewTarget),
+            "Box.Code",
+            typeof(ReversePathConverter),
+            Direction = MapDirections.From
+        )]
+        public string Description { get; set; } = "";
+    }
+
+    public sealed class ReviewTarget
+    {
+        public List<int>? List { get; set; }
+        public int[]? Array { get; set; }
+        public ImmutableArray<int>? Frozen { get; set; }
+        public ValueCloneToken? Token { get; set; }
+        public ValueCloneToken Other { get; set; }
+        public ImmutableArray<string?> Items { get; set; }
+        public IList<int>? OnlyTo { get; set; }
+        public ValueCloneToken? Box { get; set; } = new ValueCloneToken(33);
+        public string Text { get; set; } = "";
+    }
+
+    public sealed class ReversePathConverter : IMapConverter<string, int>
+    {
+        public int Convert(string value, MapConvertArgs args) => throw new NotSupportedException();
+
+        public string ConvertBack(int value, MapConvertArgs args) =>
+            $"{args.TargetPropertyName}:{value}";
+    }
+
+    public sealed class PathConverter : IMapConverter<int, string>
+    {
+        public string Convert(int value, MapConvertArgs args) =>
+            $"{args.SourcePropertyName}:{value}";
+
+        public int ConvertBack(string value, MapConvertArgs args) =>
+            throw new NotSupportedException();
+    }
+
+    [TestMethod]
     public void NullInterfaceCollectionsUseDefaultConcreteImplementations()
     {
         var source = new InterfaceCollectionSource
