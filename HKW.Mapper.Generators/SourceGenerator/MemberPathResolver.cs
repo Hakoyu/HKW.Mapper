@@ -254,7 +254,7 @@ internal sealed class MemberPathResolver
                 };
             }
 
-            if (IsNullableValueType(member.Type))
+            if (member.Type.IsNullableValueType())
             {
                 if (direction.HasFlag(MapDirections.From))
                 {
@@ -270,7 +270,7 @@ internal sealed class MemberPathResolver
                 accessSegments.Add("Value");
             }
 
-            currentType = ConverterMappingProcessor.UnwrapNullable(member.Type);
+            currentType = member.Type.UnwrapNullable();
         }
 
         return null;
@@ -385,7 +385,7 @@ internal sealed class MemberPathResolver
                 }
             }
 
-            if (IsNullableValueType(member.Type))
+            if (member.Type.IsNullableValueType())
             {
                 if (direction.HasFlag(MapDirections.To))
                 {
@@ -401,15 +401,11 @@ internal sealed class MemberPathResolver
                 accessSegments.Add("Value");
             }
 
-            currentType = ConverterMappingProcessor.UnwrapNullable(member.Type);
+            currentType = member.Type.UnwrapNullable();
         }
 
         return null;
     }
-
-    private static bool IsNullableValueType(ITypeSymbol type) =>
-        type is INamedTypeSymbol named
-        && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
 
     private static ISymbol? FindTargetPathMember(
         ITypeSymbol containingType,
@@ -490,7 +486,7 @@ internal sealed class MemberPathResolver
     }
 
     private bool IsMemberAccessible(ISymbol member) =>
-        member.IsAccessibleFromCurrentAssembly(_context.ClassInfo.Compilation);
+        member.IsAccessibleFromAssembly(_context.ClassInfo.Compilation);
 
     private Location GetPropertyDiagnosticLocation(MapTargetInfo mapTarget, MapMemberInfo property)
     {

@@ -38,12 +38,9 @@ internal sealed class CreationMethodFinalizer
         foreach (var constructorInfo in mapTarget.Constructors)
         {
             var constructor = constructorInfo.Constructor;
-            var setsRequiredMembers = constructor
-                .GetAttributes()
-                .Any(x =>
-                    x.AttributeClass?.GetGlobalFullName(includeNullability: false)
-                    == "global::System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute"
-                );
+            var setsRequiredMembers = constructor.HasAttribute(
+                "global::System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute"
+            );
             var missingRequired = setsRequiredMembers
                 ? []
                 : requiredMembers
@@ -122,24 +119,7 @@ internal sealed class CreationMethodFinalizer
             );
             foreach (var parameter in constructor.Parameters)
             {
-                var generatedParameter = new ParameterGenerateInfo(
-                    parameter.Type,
-                    GetConstructorParameterName(parameter)
-                );
-                generatedParameter.GenerateType = parameter.IsParams
-                    ? ParameterGenerateType.Params
-                    : parameter.RefKind switch
-                    {
-                        RefKind.Ref => ParameterGenerateType.Ref,
-                        RefKind.Out => ParameterGenerateType.Out,
-                        RefKind.In => ParameterGenerateType.In,
-                        _ => ParameterGenerateType.None,
-                    };
-                if (parameter.HasExplicitDefaultValue)
-                {
-                    generatedParameter.Default = FormatDefaultParameterValue(parameter);
-                }
-                method.Params.Add(generatedParameter);
+                method.Params.Add(parameter.ToGenerateInfo(GetConstructorParameterName(parameter)));
             }
             method.Contents.Add(
                 $"if ({MapTargetInfo.TargetParamName} is not null) throw new global::System.ArgumentException(\"A target instance cannot be supplied when constructor arguments are used.\", nameof({MapTargetInfo.TargetParamName}));"
@@ -197,47 +177,12 @@ internal sealed class CreationMethodFinalizer
             RefKind.Ref => "ref ",
             RefKind.Out => "out ",
             RefKind.In => "in ",
+            RefKind.RefReadOnlyParameter => "in ",
             _ => string.Empty,
         };
-        return modifier + GetConstructorParameterName(parameter);
-    }
-
-    private static string FormatDefaultParameterValue(IParameterSymbol parameter)
-    {
-        var value = parameter.ExplicitDefaultValue;
-        if (value is null)
-            return parameter.Type.IsValueType ? "default" : "null";
-
-        if (parameter.Type.TypeKind == TypeKind.Enum)
-        {
-            var enumTypeName = parameter.Type.GetGlobalFullName(includeNullability: false);
-            return $"({enumTypeName}){Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatPrimitive(value, quoteStrings: false, useHexadecimalNumbers: false)}";
-        }
-
-        if (value is float f)
-            return Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatPrimitive(
-                    f,
-                    quoteStrings: false,
-                    useHexadecimalNumbers: false
-                ) + "f";
-        if (value is decimal dec)
-            return Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatPrimitive(
-                    dec,
-                    quoteStrings: false,
-                    useHexadecimalNumbers: false
-                ) + "m";
-        if (value is long l)
-            return l.ToString(System.Globalization.CultureInfo.InvariantCulture) + "L";
-        if (value is ulong ul)
-            return ul.ToString(System.Globalization.CultureInfo.InvariantCulture) + "UL";
-        if (value is uint ui)
-            return ui.ToString(System.Globalization.CultureInfo.InvariantCulture) + "U";
-
-        return Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatPrimitive(
-            value,
-            quoteStrings: true,
-            useHexadecimalNumbers: false
-        ) ?? "default";
+        return modifier
+            + GetConstructorParameterName(parameter)
+                .EscapeIdentifier(includeContextualKeywords: true);
     }
 
     internal void TryAddConfig(MapTargetInfo mapTarget)

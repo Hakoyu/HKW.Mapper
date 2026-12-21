@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using HKW.SourceGeneratorUtils;
 using Microsoft.CodeAnalysis;
 
 namespace HKW.Mapper.SourceGenerator;
@@ -36,8 +37,8 @@ internal sealed class MapMemberInfo : IEquatable<MapMemberInfo>
     public string Name => Symbol.Name;
     public string LogicalPath { get; }
     public string AccessPath { get; }
-    public string EscapedAccessPath => GeneratorExtensions.EscapeAccessPath(AccessPath);
-    public string EscapedName => GeneratorExtensions.EscapeIdentifier(Name);
+    public string EscapedAccessPath => AccessPath.EscapeAccessPath();
+    public string EscapedName => Name.EscapeIdentifier();
     public bool IsField => Symbol is IFieldSymbol;
     public bool IsStatic => Symbol.IsStatic;
     public bool IsReadOnly { get; }

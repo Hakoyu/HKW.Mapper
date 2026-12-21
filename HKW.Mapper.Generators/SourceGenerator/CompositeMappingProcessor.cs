@@ -340,7 +340,7 @@ internal sealed class CompositeMappingProcessor
             return;
         }
         if (
-            converterType.IsInstantiableWithParameterlessConstructor(_context.ClassInfo.Compilation)
+            converterType.HasAccessibleParameterlessConstructor(_context.ClassInfo.Compilation)
             is false
         )
         {

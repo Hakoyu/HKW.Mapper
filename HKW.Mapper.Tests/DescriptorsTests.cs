@@ -813,19 +813,9 @@ public sealed class DescriptorsTests
         string source
     )
     {
-        var fullSource = WithUsings(source);
-        var diagnostics = RunGenerator(fullSource);
-        var diagnostic = diagnostics.Single(d => d.Id == id);
-
-        Assert.AreEqual(severity, diagnostic.Severity, diagnostic.ToString());
-        Assert.AreNotEqual(Location.None, diagnostic.Location, diagnostic.ToString());
-        StringAssert.Contains(
-            GetLocationText(diagnostic, fullSource),
-            locationText,
-            diagnostic.ToString()
-        );
-        foreach (var messagePart in messageParts)
-            StringAssert.Contains(diagnostic.GetMessage(), messagePart, diagnostic.ToString());
+        var runResult = RunGeneratorResult(WithUsings(source));
+        Assert.AreEqual(1, runResult.GetDiagnostics(id).Length);
+        runResult.AssertHasDiagnostic(id, severity, locationText, messageParts);
     }
 
     [TestMethod]
@@ -2316,7 +2306,10 @@ public sealed class DescriptorsTests
         return source.Substring(span.Start, span.Length);
     }
 
-    private static IReadOnlyList<Diagnostic> RunGenerator(string source)
+    private static IReadOnlyList<Diagnostic> RunGenerator(string source) =>
+        RunGeneratorResult(source).Diagnostics;
+
+    private static GeneratorRunTestResult RunGeneratorResult(string source)
     {
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
         var compilation = TestHelper.CreateCompilation(
@@ -2338,11 +2331,9 @@ public sealed class DescriptorsTests
             string.Join(Environment.NewLine, inputErrors.Select(d => d.ToString()))
         );
 
-        var runResult =
-            TestHelper.RunGeneratorFromCompilation<HKW.Mapper.SourceGenerator.Generator>(
-                compilation,
-                parseOptions: parseOptions
-            );
-        return runResult.RunResult.Diagnostics;
+        return TestHelper.RunGeneratorFromCompilation<HKW.Mapper.SourceGenerator.Generator>(
+            compilation,
+            parseOptions: parseOptions
+        );
     }
 }

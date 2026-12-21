@@ -154,10 +154,8 @@ internal sealed class ImmutableCollectionMappingProcessor
         Func<string, string> convert
     )
     {
-        var values =
-            inputMember.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
-                ? $"{input}.Value"
-                : input;
+        var values = inputMember.Type.IsNullableValueType() ? $"{input}.Value" : input;
+
         if (outputKind is not null)
         {
             if (ValidateNullability(inputMember, outputMember) is false)
@@ -165,9 +163,7 @@ internal sealed class ImmutableCollectionMappingProcessor
             var elemTypeName = outputElement.GetGlobalFullName(includeNullability: true);
             var selected = BuildSelectExpression(values, elemTypeName, convert);
             var factory = BuildImmutableCollectionFactory(outputKind, elemTypeName, selected);
-            var sourceKind = GetImmutableCollectionKind(
-                ConverterMappingProcessor.UnwrapNullable(inputMember.Type)
-            );
+            var sourceKind = GetImmutableCollectionKind(inputMember.Type.UnwrapNullable());
             if (sourceKind == "ImmutableArray")
             {
                 var emptyValues = $"global::System.Linq.Enumerable.Empty<{elemTypeName}>()";
@@ -179,8 +175,7 @@ internal sealed class ImmutableCollectionMappingProcessor
                 factory = $"{values}.IsDefault ? {emptyFactory} : {factory}";
             }
             var value =
-                ConverterMappingProcessor.IsNullable(inputMember.Type)
-                && ConverterMappingProcessor.IsNullable(outputMember.Type)
+                inputMember.Type.IsNullableType() && outputMember.Type.IsNullableType()
                     ? $"{input} is null ? null : {factory}"
                     : factory;
             contents.Add($"{output} = {value};");
@@ -196,29 +191,21 @@ internal sealed class ImmutableCollectionMappingProcessor
             );
             var selected =
                 $"global::System.Linq.Enumerable.Select({values}, item => {convert("item")})";
-            if (
-                GetImmutableCollectionKind(
-                    ConverterMappingProcessor.UnwrapNullable(inputMember.Type)
-                ) == "ImmutableArray"
-            )
+            if (GetImmutableCollectionKind(inputMember.Type.UnwrapNullable()) == "ImmutableArray")
             {
                 selected =
                     $"{values}.IsDefault ? global::System.Linq.Enumerable.Empty<{outputElementName}>() : {selected}";
             }
             var array = $"global::System.Linq.Enumerable.ToArray({selected})";
             var value =
-                ConverterMappingProcessor.IsNullable(inputMember.Type)
-                && ConverterMappingProcessor.IsNullable(outputMember.Type)
+                inputMember.Type.IsNullableType() && outputMember.Type.IsNullableType()
                     ? $"{input} is null ? null : {array}"
                     : array;
             contents.Add($"{output} = {value};");
             return true;
         }
 
-        if (
-            CollectionElementResolver.TryGetGeneric(outputType, TypeFullNames.ICollectionT, out _)
-            is false
-        )
+        if (outputType.TryGetGenericTypeArguments(TypeFullNames.ICollectionT, out _) is false)
             return false;
         var creation = _collections.BuildCollectionCreationExpression(outputType, outputElement);
         if (creation is null)
@@ -235,8 +222,7 @@ internal sealed class ImmutableCollectionMappingProcessor
         )
             return true;
         var isImmutableArrayInput =
-            GetImmutableCollectionKind(ConverterMappingProcessor.UnwrapNullable(inputMember.Type))
-            == "ImmutableArray";
+            GetImmutableCollectionKind(inputMember.Type.UnwrapNullable()) == "ImmutableArray";
         contents.Add("{");
         contents.Add($"    if ({output} is null) {output} = {creation}; else {output}.Clear();");
         if (isImmutableArrayInput)
@@ -282,18 +268,14 @@ internal sealed class ImmutableCollectionMappingProcessor
                 $"global::System.Linq.Enumerable.Select({input}, item => new {pairType}({convertKey("item.Key")}, {convertValue("item.Value")}))";
             var factory = BuildImmutableDictionaryFactory(outputKind, keyName, valueName, selected);
             var value =
-                ConverterMappingProcessor.IsNullable(inputMember.Type)
-                && ConverterMappingProcessor.IsNullable(outputMember.Type)
+                inputMember.Type.IsNullableType() && outputMember.Type.IsNullableType()
                     ? $"{input} is null ? null : {factory}"
                     : factory;
             contents.Add($"{output} = {value};");
             return true;
         }
 
-        if (
-            CollectionElementResolver.TryGetGeneric(outputType, TypeFullNames.IDictionaryT, out _)
-            is false
-        )
+        if (outputType.TryGetGenericTypeArguments(TypeFullNames.IDictionaryT, out _) is false)
             return false;
         var creation = _collections.BuildDictionaryCreationExpression(
             outputType,
@@ -324,10 +306,7 @@ internal sealed class ImmutableCollectionMappingProcessor
 
     private bool ValidateNullability(MapMemberInfo inputMember, MapMemberInfo outputMember)
     {
-        if (
-            ConverterMappingProcessor.IsNullable(inputMember.Type)
-            && ConverterMappingProcessor.IsNullable(outputMember.Type) is false
-        )
+        if (inputMember.Type.IsNullableType() && outputMember.Type.IsNullableType() is false)
         {
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.NullableCollectionRequiresNullableTarget,
@@ -401,8 +380,7 @@ internal sealed class ImmutableCollectionMappingProcessor
             return true;
         }
         if (
-            CollectionElementResolver.TryGetGeneric(
-                type,
+            type.TryGetGenericTypeArguments(
                 "System.Collections.Generic.IEnumerable<T>",
                 out var args
             ) && args[0] is INamedTypeSymbol namedEnumerableElement
@@ -433,9 +411,8 @@ internal sealed class ImmutableCollectionMappingProcessor
             return true;
         }
         if (
-            CollectionElementResolver.TryGetGeneric(type, TypeFullNames.IDictionaryT, out var args)
-            || CollectionElementResolver.TryGetGeneric(
-                type,
+            type.TryGetGenericTypeArguments(TypeFullNames.IDictionaryT, out var args)
+            || type.TryGetGenericTypeArguments(
                 "System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>",
                 out args
             )

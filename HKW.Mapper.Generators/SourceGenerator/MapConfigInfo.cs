@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using HKW.SourceGeneratorUtils;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -131,7 +128,7 @@ internal sealed class MapConfigInfo
         else
             IgnoreFieldsLocation = propertySyntax.GetLocation();
 
-        var expressions = TryGetInlineArrayExpressions(propertySyntax.Initializer?.Value);
+        var expressions = propertySyntax.Initializer?.Value.GetInlineArrayExpressions();
         if (expressions is null)
         {
             _classInfo.Diagnostics.Report(
@@ -187,7 +184,7 @@ internal sealed class MapConfigInfo
 
         var semanticModel = _classInfo.Compilation.GetSemanticModel(propertySyntax.SyntaxTree);
         // 获取属性初始化器来解析参数
-        var argumentList = GetObjectCreationArgumentList(propertySyntax.Initializer?.Value);
+        var argumentList = propertySyntax.Initializer?.Value.GetObjectCreationArgumentList();
         var arguments = argumentList?.Arguments;
 
         if (arguments is null)
@@ -235,7 +232,7 @@ internal sealed class MapConfigInfo
         )
             return false;
 
-        var argumentList = GetObjectCreationArgumentList(propertySyntax.Initializer?.Value);
+        var argumentList = propertySyntax.Initializer?.Value.GetObjectCreationArgumentList();
         if (argumentList?.Arguments.Count != 4)
         {
             _classInfo.Diagnostics.Report(
@@ -247,7 +244,7 @@ internal sealed class MapConfigInfo
 
         var semanticModel = _classInfo.Compilation.GetSemanticModel(propertySyntax.SyntaxTree);
         sourceName = argumentList.Arguments[0].Expression.GetConstantString(semanticModel)!;
-        var targetExpressions = TryGetInlineArrayExpressions(argumentList.Arguments[1].Expression);
+        var targetExpressions = argumentList.Arguments[1].Expression.GetInlineArrayExpressions();
         if (targetExpressions is null)
         {
             _classInfo.Diagnostics.Report(
@@ -275,29 +272,6 @@ internal sealed class MapConfigInfo
         }
         return true;
     }
-
-    private static ArgumentListSyntax? GetObjectCreationArgumentList(
-        ExpressionSyntax? expression
-    ) =>
-        expression switch
-        {
-            ImplicitObjectCreationExpressionSyntax creation => creation.ArgumentList,
-            ObjectCreationExpressionSyntax creation => creation.ArgumentList,
-            _ => null,
-        };
-
-    private static IEnumerable<ExpressionSyntax>? TryGetInlineArrayExpressions(
-        ExpressionSyntax? expression
-    ) =>
-        expression switch
-        {
-            CollectionExpressionSyntax collection => collection
-                .Elements.OfType<ExpressionElementSyntax>()
-                .Select(x => x.Expression),
-            ArrayCreationExpressionSyntax array => array.Initializer?.Expressions,
-            ImplicitArrayCreationExpressionSyntax array => array.Initializer.Expressions,
-            _ => null,
-        };
 
     private void CheckMethod(IMethodSymbol methodSymbol)
     {

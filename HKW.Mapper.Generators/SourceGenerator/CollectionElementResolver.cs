@@ -41,12 +41,10 @@ internal sealed class CollectionElementResolver
         out CollectionElementMapping mapping
     )
     {
-        var unwrappedSource =
-            ConverterMappingProcessor.UnwrapNullable(sourceType) as INamedTypeSymbol ?? sourceType;
-        var unwrappedTarget =
-            ConverterMappingProcessor.UnwrapNullable(targetType) as INamedTypeSymbol ?? targetType;
-        var sourceNullable = ConverterMappingProcessor.IsNullable(sourceType);
-        var targetNullable = ConverterMappingProcessor.IsNullable(targetType);
+        var unwrappedSource = sourceType.UnwrapNullable() as INamedTypeSymbol ?? sourceType;
+        var unwrappedTarget = targetType.UnwrapNullable() as INamedTypeSymbol ?? targetType;
+        var sourceNullable = sourceType.IsNullableType();
+        var targetNullable = targetType.IsNullableType();
 
         if (unwrappedSource.SymbolEquals(unwrappedTarget))
         {
@@ -91,7 +89,7 @@ internal sealed class CollectionElementResolver
                 unwrappedSource.IsValueType
                 || unwrappedSource.InstanceConstructors.Any(constructor =>
                     constructor.Parameters.Length == 0
-                    && constructor.IsAccessibleFromCurrentAssembly(_context.ClassInfo.Compilation)
+                    && constructor.IsAccessibleFromAssembly(_context.ClassInfo.Compilation)
                 )
             );
         var canMapFrom = nested.Direction.HasFlag(MapDirections.From) && canInstantiateSource;
@@ -143,30 +141,6 @@ internal sealed class CollectionElementResolver
         return true;
     }
 
-    internal static bool TryGetGeneric(
-        ITypeSymbol type,
-        string metadataShape,
-        out ITypeSymbol[] arguments
-    )
-    {
-        arguments = [];
-        if (type is not INamedTypeSymbol named)
-            return false;
-        var genericMarker = metadataShape.IndexOf('<');
-        var unqualifiedShape =
-            genericMarker >= 0 ? metadataShape.Substring(0, genericMarker) : metadataShape;
-        var lastSeparator = unqualifiedShape.LastIndexOf('.');
-        var simpleShape = unqualifiedShape.Substring(lastSeparator + 1);
-        var matchingInterface =
-            named.Name == simpleShape && named.TypeKind == TypeKind.Interface
-                ? named
-                : named.GetInterface(metadataShape);
-        if (matchingInterface is null)
-            return false;
-        arguments = matchingInterface.TypeArguments.ToArray();
-        return true;
-    }
-
     internal static NestedElementTargetInfo BuildNestedTargetInfo(
         Compilation compilation,
         INamedTypeSymbol sourceType,
@@ -190,7 +164,7 @@ internal sealed class CollectionElementResolver
         var isAsyncFrom = false;
         if (
             info.TryGetParam<INamedTypeSymbol>("Config", out var configType)
-            && configType.FindClosedBaseType(TypeFullNames.MapConfigClass) is not null
+            && configType.GetBaseType(TypeFullNames.MapConfigClass) is not null
         )
         {
             for (
@@ -253,15 +227,11 @@ internal sealed class CollectionElementResolver
         var mapTargetAttrSymbol = compilation.GetTypeByMetadataName(
             TypeFullNames.MapTargetAttributeFullName
         );
-        foreach (var attribute in sourceType.GetAttributes())
+        var mapTargetAttributes = mapTargetAttrSymbol is not null
+            ? sourceType.GetAttributes(mapTargetAttrSymbol)
+            : sourceType.GetAttributes(TypeFullNames.MapTargetAttribute);
+        foreach (var attribute in mapTargetAttributes)
         {
-            var isMapTarget = mapTargetAttrSymbol is not null
-                ? attribute.AttributeClass.SymbolEquals(mapTargetAttrSymbol)
-                : attribute.AttributeClass?.GetGlobalFullName(includeNullability: false)
-                    == TypeFullNames.MapTargetAttribute;
-            if (isMapTarget is false)
-                continue;
-
             var info = attribute.GetInfo();
             if (
                 info is null

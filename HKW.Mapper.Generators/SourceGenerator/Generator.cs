@@ -152,7 +152,7 @@ public partial class Generator : IIncrementalGenerator
             output.Diagnostics[i].ReportTo(spc);
 
         for (var i = 0; i < output.Files.Count; i++)
-            spc.AddSource(output.Files[i].HintName, output.Files[i].SourceText);
+            output.Files[i].AddTo(spc);
     }
 
     private static ExternalIndex FlattenExternalEntries(
@@ -229,7 +229,7 @@ public partial class Generator : IIncrementalGenerator
         );
         if (
             attributes.Count == 0
-            || IsPrimaryAttributeDeclaration(symbol, syntax, attributes) is false
+            || symbol.IsPrimaryAttributeDeclaration(syntax, attributes) is false
         )
             return null;
 
@@ -269,7 +269,7 @@ public partial class Generator : IIncrementalGenerator
         );
         if (
             attributes.Count == 0
-            || IsPrimaryAttributeDeclaration(symbol, syntax, attributes) is false
+            || symbol.IsPrimaryAttributeDeclaration(syntax, attributes) is false
         )
             return null;
 
@@ -295,7 +295,7 @@ public partial class Generator : IIncrementalGenerator
         needsExternalMapSources = false;
         var deduplicationKey = $"MapTarget:{symbol.GetGlobalFullName(includeNullability: false)}";
         var diagnostics = new DiagnosticBag();
-        if (symbol.IsAccessibleFromCurrentAssembly(compilation) is false)
+        if (symbol.IsAccessibleFromAssembly(compilation) is false)
         {
             diagnostics.Report(
                 Descriptors.MappedSourceTypeInaccessible,
@@ -304,7 +304,7 @@ public partial class Generator : IIncrementalGenerator
             );
             return new GeneratedCandidateOutput(
                 DeduplicationKey: deduplicationKey,
-                Files: EquatableArray<GeneratedFileOutput>.Empty,
+                Files: EquatableArray<GeneratedSourceFile>.Empty,
                 Diagnostics: diagnostics.ToEquatableArray()
             );
         }
@@ -320,7 +320,7 @@ public partial class Generator : IIncrementalGenerator
             }
             return new GeneratedCandidateOutput(
                 DeduplicationKey: deduplicationKey,
-                Files: EquatableArray<GeneratedFileOutput>.Empty,
+                Files: EquatableArray<GeneratedSourceFile>.Empty,
                 Diagnostics: diagnostics.ToEquatableArray()
             );
         }
@@ -331,7 +331,7 @@ public partial class Generator : IIncrementalGenerator
 
         return new GeneratedCandidateOutput(
             DeduplicationKey: deduplicationKey,
-            Files: new EquatableArray<GeneratedFileOutput>(new[] { file }),
+            Files: new EquatableArray<GeneratedSourceFile>(new[] { file }),
             Diagnostics: diagnostics.ToEquatableArray()
         );
     }
@@ -357,7 +357,7 @@ public partial class Generator : IIncrementalGenerator
         );
         if (
             attributes.Count == 0
-            || IsPrimaryAttributeDeclaration(containerSymbol, containerSyntax, attributes) is false
+            || containerSymbol.IsPrimaryAttributeDeclaration(containerSyntax, attributes) is false
         )
             return null;
 
@@ -411,7 +411,7 @@ public partial class Generator : IIncrementalGenerator
         );
         if (
             attributes.Count == 0
-            || IsPrimaryAttributeDeclaration(containerSymbol, containerSyntax, attributes) is false
+            || containerSymbol.IsPrimaryAttributeDeclaration(containerSyntax, attributes) is false
         )
             return null;
 
@@ -447,10 +447,13 @@ public partial class Generator : IIncrementalGenerator
         if (IsValidMapSourceContainer(containerSymbol, containerSyntax) is false)
         {
             foreach (var attribute in attributes)
-                diagnostics.Report(Descriptors.InvalidMapSourceContainer, GetLocation(attribute));
+                diagnostics.Report(
+                    Descriptors.InvalidMapSourceContainer,
+                    attribute.GetSafeLocation()
+                );
             return new GeneratedCandidateOutput(
                 DeduplicationKey: deduplicationKey,
-                Files: EquatableArray<GeneratedFileOutput>.Empty,
+                Files: EquatableArray<GeneratedSourceFile>.Empty,
                 Diagnostics: diagnostics.ToEquatableArray()
             );
         }
@@ -476,7 +479,7 @@ public partial class Generator : IIncrementalGenerator
         }
 
         var externalMapSources = BuildExternalLookup(externalEntries);
-        var files = new List<GeneratedFileOutput>();
+        var files = new List<GeneratedSourceFile>();
 
         foreach (
             var sourceGroup in attributes.GroupBy(GetSourceType, SymbolEqualityComparer.Default)
@@ -499,14 +502,15 @@ public partial class Generator : IIncrementalGenerator
 
             // 先收集源类型自身 [MapTarget] 以及其他容器中已声明的目标名, 用于检测 MAP0048 同名冲突
             var declaredNames = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var attr in sourceType.GetAttributes())
+            foreach (
+                var attr in GetMatchingAttributes(
+                    sourceType,
+                    mapTargetAttrSymbol,
+                    TypeFullNames.MapTargetAttribute
+                )
+            )
             {
-                var isMapTarget = mapTargetAttrSymbol is not null
-                    ? attr.AttributeClass.SymbolEquals(mapTargetAttrSymbol)
-                    : attr.AttributeClass?.GetGlobalFullName(includeNullability: false)
-                        == TypeFullNames.MapTargetAttribute;
-                if (isMapTarget)
-                    declaredNames.Add(GetTargetName(attr));
+                declaredNames.Add(GetTargetName(attr));
             }
             var sourceKey = sourceType.GetGlobalFullName(includeNullability: false);
             if (otherContainerDeclared.TryGetValue(sourceKey, out var crossContainerNames))
@@ -522,7 +526,7 @@ public partial class Generator : IIncrementalGenerator
                 {
                     diagnostics.Report(
                         Descriptors.DuplicateMapSourceTargetName,
-                        GetLocation(attribute),
+                        attribute.GetSafeLocation(),
                         targetName,
                         sourceType.GetName()
                     );
@@ -580,7 +584,7 @@ public partial class Generator : IIncrementalGenerator
 
         return new GeneratedCandidateOutput(
             DeduplicationKey: deduplicationKey,
-            Files: new EquatableArray<GeneratedFileOutput>(files),
+            Files: new EquatableArray<GeneratedSourceFile>(files),
             Diagnostics: diagnostics.ToEquatableArray()
         );
     }
@@ -626,15 +630,11 @@ public partial class Generator : IIncrementalGenerator
         INamedTypeSymbol? expectedAttrSymbol,
         string fallbackGlobalName
     ) =>
-        symbol
-            .GetAttributes()
-            .Where(x =>
-                expectedAttrSymbol is not null
-                    ? x.AttributeClass.SymbolEquals(expectedAttrSymbol)
-                    : x.AttributeClass?.GetGlobalFullName(includeNullability: false)
-                        == fallbackGlobalName
-            )
-            .ToList();
+        (
+            expectedAttrSymbol is not null
+                ? symbol.GetAttributes(expectedAttrSymbol)
+                : symbol.GetAttributes(fallbackGlobalName)
+        ).ToList();
 
     private static EquatableArray<DiagnosticInfo> ExtractMapSourceConstructorDiagnostics(
         GeneratorAttributeSyntaxContext attributeContext
@@ -676,7 +676,7 @@ public partial class Generator : IIncrementalGenerator
             foreach (var constructor in constructors)
                 diagnostics.Report(
                     Descriptors.InvalidMapSourceConstructorContainer,
-                    GetLocation(constructor)
+                    constructor.GetSafeLocation()
                 );
             return diagnostics.ToEquatableArray();
         }
@@ -692,7 +692,7 @@ public partial class Generator : IIncrementalGenerator
                 continue;
             diagnostics.Report(
                 Descriptors.MapSourceConstructorSourceNotFound,
-                GetLocation(constructor),
+                constructor.GetSafeLocation(),
                 sourceType?.GetName() ?? string.Empty
             );
         }
@@ -731,29 +731,4 @@ public partial class Generator : IIncrementalGenerator
             ? targetType?.Name ?? string.Empty
             : explicitName!;
     }
-
-    private static bool IsPrimaryAttributeDeclaration(
-        INamedTypeSymbol symbol,
-        TypeDeclarationSyntax syntax,
-        IReadOnlyCollection<AttributeData> attributes
-    )
-    {
-        foreach (var declaration in symbol.DeclaringSyntaxReferences)
-        {
-            var hasAttribute = attributes.Any(attribute =>
-                attribute.ApplicationSyntaxReference is { } reference
-                && reference.SyntaxTree == declaration.SyntaxTree
-                && declaration.Span.Contains(reference.Span)
-            );
-            if (hasAttribute is false)
-                continue;
-            return declaration.SyntaxTree == syntax.SyntaxTree && declaration.Span == syntax.Span;
-        }
-        return false;
-    }
-
-    private static Location GetLocation(AttributeData attribute) =>
-        attribute.ApplicationSyntaxReference?.SyntaxTree.GetLocation(
-            attribute.ApplicationSyntaxReference.Span
-        ) ?? Location.None;
 }

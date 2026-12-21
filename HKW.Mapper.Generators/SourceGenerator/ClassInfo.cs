@@ -145,9 +145,9 @@ internal class ClassInfo
         var constructorAttributeName = UsesExternalContainer
             ? TypeFullNames.MapSourceConstructorAttribute
             : TypeFullNames.MapConstructorAttribute;
-        var attributes = (UsesExternalContainer ? OutputContainerSymbol! : ClassSymbol)
-            .GetAttributes()
-            .Where(x => x.AttributeClass?.IsName(constructorAttributeName) is true);
+        var attributes = (
+            UsesExternalContainer ? OutputContainerSymbol! : ClassSymbol
+        ).GetAttributes(constructorAttributeName);
         if (UsesExternalContainer)
         {
             attributes = attributes.Where(x =>
@@ -239,8 +239,7 @@ internal class ClassInfo
         }
     }
 
-    private bool IsAccessible(ISymbol symbol) =>
-        symbol.IsAccessibleFromCurrentAssembly(Compilation);
+    private bool IsAccessible(ISymbol symbol) => symbol.IsAccessibleFromAssembly(Compilation);
 
     public void AddConverters(INamedTypeSymbol typeSymbol, out string fieldName)
     {

@@ -13,21 +13,6 @@ internal sealed class ConverterMappingProcessor
         _context = context;
     }
 
-    internal static ITypeSymbol UnwrapNullable(ITypeSymbol type)
-    {
-        if (
-            type is INamedTypeSymbol named
-            && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
-        )
-            return named.TypeArguments[0];
-        return type;
-    }
-
-    internal static bool IsNullable(ITypeSymbol type) =>
-        type.NullableAnnotation == NullableAnnotation.Annotated
-        || type is INamedTypeSymbol named
-            && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
-
     internal bool AreConverterTypesCompatible(ITypeSymbol converterType, ITypeSymbol propertyType)
     {
         return HasImplicitCompatibleConversion(converterType, propertyType)
@@ -92,8 +77,7 @@ internal sealed class ConverterMappingProcessor
             );
             return true;
         }
-        var convertName =
-            $"{MapConfigInfo.ConfigName}.{GeneratorExtensions.EscapeIdentifier(data.Property.Name)}";
+        var convertName = $"{MapConfigInfo.ConfigName}.{data.Property.Name.EscapeIdentifier()}";
         var sourceValue = ConvertExpression(
             $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath}",
             propertySymbol.Type,
@@ -146,7 +130,7 @@ internal sealed class ConverterMappingProcessor
             return true;
         }
         if (
-            converterType.IsInstantiableWithParameterlessConstructor(_context.ClassInfo.Compilation)
+            converterType.HasAccessibleParameterlessConstructor(_context.ClassInfo.Compilation)
             is false
         )
         {

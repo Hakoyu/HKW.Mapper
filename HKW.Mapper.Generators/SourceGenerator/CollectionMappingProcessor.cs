@@ -29,8 +29,8 @@ internal sealed class CollectionMappingProcessor
         MapDirections direction
     )
     {
-        var sourceType = ConverterMappingProcessor.UnwrapNullable(sourceProperty.Type);
-        var targetType = ConverterMappingProcessor.UnwrapNullable(targetProperty.Type);
+        var sourceType = sourceProperty.Type.UnwrapNullable();
+        var targetType = targetProperty.Type.UnwrapNullable();
 
         if (
             _immutableProcessor.TryMapImmutableCollectionProperty(
@@ -149,17 +149,9 @@ internal sealed class CollectionMappingProcessor
     )
     {
         if (
-            CollectionElementResolver.TryGetGeneric(
-                sourceType,
-                TypeFullNames.ICollectionT,
-                out var sourceArgs
-            )
+            sourceType.TryGetGenericTypeArguments(TypeFullNames.ICollectionT, out var sourceArgs)
                 is false
-            || CollectionElementResolver.TryGetGeneric(
-                targetType,
-                TypeFullNames.ICollectionT,
-                out var targetArgs
-            )
+            || targetType.TryGetGenericTypeArguments(TypeFullNames.ICollectionT, out var targetArgs)
                 is false
             || sourceArgs[0] is not INamedTypeSymbol sourceElement
             || targetArgs[0] is not INamedTypeSymbol targetElement
@@ -216,17 +208,9 @@ internal sealed class CollectionMappingProcessor
     )
     {
         if (
-            CollectionElementResolver.TryGetGeneric(
-                sourceType,
-                TypeFullNames.IDictionaryT,
-                out var sourceArgs
-            )
+            sourceType.TryGetGenericTypeArguments(TypeFullNames.IDictionaryT, out var sourceArgs)
                 is false
-            || CollectionElementResolver.TryGetGeneric(
-                targetType,
-                TypeFullNames.IDictionaryT,
-                out var targetArgs
-            )
+            || targetType.TryGetGenericTypeArguments(TypeFullNames.IDictionaryT, out var targetArgs)
                 is false
             || sourceArgs[0] is not INamedTypeSymbol sourceKey
             || targetArgs[0] is not INamedTypeSymbol targetKey
@@ -370,8 +354,8 @@ internal sealed class CollectionMappingProcessor
         MapMemberInfo outputMember
     )
     {
-        var inputNullable = ConverterMappingProcessor.IsNullable(inputMember.Type);
-        var outputNullable = ConverterMappingProcessor.IsNullable(outputMember.Type);
+        var inputNullable = inputMember.Type.IsNullableType();
+        var outputNullable = outputMember.Type.IsNullableType();
         if (inputNullable is false)
             return true;
         if (outputNullable is false)
@@ -403,7 +387,7 @@ internal sealed class CollectionMappingProcessor
             && named.IsAbstract is false
         )
         {
-            return named.IsInstantiableWithParameterlessConstructor(_context.ClassInfo.Compilation)
+            return named.HasAccessibleParameterlessConstructor(_context.ClassInfo.Compilation)
                 ? "new()"
                 : null;
         }
@@ -435,7 +419,7 @@ internal sealed class CollectionMappingProcessor
             && named.IsAbstract is false
         )
         {
-            return named.IsInstantiableWithParameterlessConstructor(_context.ClassInfo.Compilation)
+            return named.HasAccessibleParameterlessConstructor(_context.ClassInfo.Compilation)
                 ? "new()"
                 : null;
         }

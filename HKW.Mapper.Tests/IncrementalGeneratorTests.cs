@@ -269,21 +269,10 @@ public sealed class IncrementalGeneratorTests
             ParseOptions,
             path: "Entity.cs"
         );
-        var updatedCompilation = compilation.ReplaceSyntaxTree(initialTree, updatedTree);
-        var driver = firstRun.Driver.RunGeneratorsAndUpdateCompilation(
-            updatedCompilation,
-            out var secondOutputCompilation,
-            out var diagnostics
-        );
-        Assert.IsFalse(diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error));
-        Assert.IsFalse(
-            secondOutputCompilation
-                .GetDiagnostics()
-                .Any(d => d.Severity == DiagnosticSeverity.Error)
-        );
+        var secondRun = firstRun.RunAgain(compilation.ReplaceSyntaxTree(initialTree, updatedTree));
+        secondRun.ThrowIfErrors();
 
-        var secondRunResult = driver.GetRunResult();
-        var secondCode = secondRunResult.GeneratedTrees.Single().GetText().ToString();
+        var secondCode = secondRun.GetGeneratedSources().Values.Single();
         StringAssert.Contains(secondCode, "target.Name = source.Name;");
     }
 
@@ -447,20 +436,11 @@ public sealed class IncrementalGeneratorTests
             ParseOptions,
             path: "Mappings.cs"
         );
-        var updatedCompilation = compilation.ReplaceSyntaxTree(mappingTree, updatedTree);
-        var driver = firstRun.Driver.RunGeneratorsAndUpdateCompilation(
-            updatedCompilation,
-            out var outputCompilation,
-            out var diagnostics
-        );
-        Assert.IsFalse(diagnostics.Any(x => x.Severity == DiagnosticSeverity.Error));
-        Assert.IsFalse(
-            outputCompilation.GetDiagnostics().Any(x => x.Severity == DiagnosticSeverity.Error)
-        );
-        var updatedHolderCode = driver
-            .GetRunResult()
-            .GeneratedTrees.Select(x => x.GetText().ToString())
-            .Single(x => x.Contains("HolderSourceMapExtensions"));
+        var secondRun = firstRun.RunAgain(compilation.ReplaceSyntaxTree(mappingTree, updatedTree));
+        secondRun.ThrowIfErrors();
+        var updatedHolderCode = secondRun
+            .GetGeneratedSources()
+            .Values.Single(x => x.Contains("HolderSourceMapExtensions"));
         StringAssert.Contains(updatedHolderCode, ".MapFrom(");
     }
 
@@ -519,11 +499,10 @@ public sealed class IncrementalGeneratorTests
             additionalReferences: MapperReferences,
             parseOptions: ParseOptions
         );
-        var run = result.Driver.GetRunResult();
-        Assert.AreEqual(1, run.Diagnostics.Count(d => d.Id == diagnostic));
-        var holder = run
-            .GeneratedTrees.Select(t => t.ToString())
-            .Single(t => t.Contains("HolderMapExtensions"));
+        Assert.AreEqual(1, result.GetDiagnostics(diagnostic).Length);
+        var holder = result
+            .GetGeneratedSources()
+            .Values.Single(t => t.Contains("HolderMapExtensions"));
         Assert.IsFalse(holder.Contains("Skipped.Map"));
     }
 
@@ -573,57 +552,73 @@ public sealed class IncrementalGeneratorTests
             fixedAssemblyName: true
         );
 
-        var generator = new HKW.Mapper.SourceGenerator.Generator().AsSourceGenerator();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            generators: [generator],
-            parseOptions: ParseOptions,
-            driverOptions: new GeneratorDriverOptions(
-                IncrementalGeneratorOutputKind.None,
-                trackIncrementalGeneratorSteps: true
-            )
+        var firstRun = TestHelper.RunGeneratorFromCompilation<HKW.Mapper.SourceGenerator.Generator>(
+            compilation,
+            parseOptions: ParseOptions
         );
-        driver = driver.RunGenerators(compilation);
+        firstRun.ThrowIfErrors();
 
         var updatedTree = CSharpSyntaxTree.ParseText(
             unrelatedUpdated,
             ParseOptions,
             path: "Unrelated.cs"
         );
-        var updatedCompilation = compilation.ReplaceSyntaxTree(unrelatedTree, updatedTree);
-        driver = driver.RunGenerators(updatedCompilation);
-
-        var runResult = driver.GetRunResult().Results.Single();
-        var directReasons = runResult
-            .TrackedSteps["MapTargetDirect"]
-            .SelectMany(static step => step.Outputs)
-            .Select(static output => output.Reason)
-            .ToArray();
-        Assert.IsTrue(directReasons.Length > 0);
-        Assert.IsTrue(
-            directReasons.All(static r =>
-                r is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged
-            ),
-            $"Expected cached/unchanged MapTargetDirect, got: {string.Join(", ", directReasons)}"
+        var secondRun = firstRun.RunAgain(
+            compilation.ReplaceSyntaxTree(unrelatedTree, updatedTree)
         );
-
-        AssertCached("MapTargetOutputs");
+        secondRun.ThrowIfErrors();
+        secondRun.AssertStepReasons(
+            "MapTargetDirect",
+            IncrementalStepRunReason.Cached,
+            IncrementalStepRunReason.Unchanged
+        );
+        secondRun.AssertStepReasons("MapTargetOutputs", IncrementalStepRunReason.Cached);
         if (withMapSource)
-            AssertCached("MapSourceOutputs");
-
-        void AssertCached(string name)
-        {
-            var reasons = runResult
-                .TrackedSteps[name]
-                .SelectMany(static step => step.Outputs)
-                .Select(static output => output.Reason)
-                .ToArray();
-            Assert.IsTrue(reasons.Length > 0);
-            Assert.IsTrue(
-                reasons.All(static r => r is IncrementalStepRunReason.Cached),
-                $"Expected cached {name}, got: {string.Join(", ", reasons)}"
-            );
-        }
+            secondRun.AssertStepReasons("MapSourceOutputs", IncrementalStepRunReason.Cached);
     }
 
     private static string WithUsings(string source) => "using HKW.Mapper;\n" + source;
+
+    [TestMethod]
+    public void MapConstructor_WithKeywordParameterNameAndEnumDefault_GeneratesCompilableOverload()
+    {
+        var source = WithUsings(
+            """
+            namespace SampleApp;
+
+            public enum RoleKind { Guest = 0, Admin = 3 }
+
+            [MapTarget(typeof(KeywordCtorTarget), Direction = MapDirections.To)]
+            [MapConstructor(typeof(KeywordCtorTarget), typeof(int), typeof(RoleKind))]
+            public sealed class KeywordCtorSource
+            {
+                public string Title { get; set; } = string.Empty;
+            }
+
+            public sealed class KeywordCtorTarget
+            {
+                public KeywordCtorTarget(int @class, RoleKind @event = RoleKind.Admin)
+                {
+                    ClassId = @class;
+                    Role = @event;
+                }
+
+                public int ClassId { get; }
+                public RoleKind Role { get; }
+                public string Title { get; set; } = string.Empty;
+            }
+            """
+        );
+
+        var result = TestHelper.RunGenerator<HKW.Mapper.SourceGenerator.Generator>(
+            [source],
+            additionalReferences: MapperReferences,
+            parseOptions: ParseOptions
+        );
+        result.ThrowIfErrors();
+        var generated = result.GetGeneratedSources().Values.Single();
+        StringAssert.Contains(generated, "int @class");
+        StringAssert.Contains(generated, "(global::SampleApp.RoleKind)(3)");
+        StringAssert.Contains(generated, "new global::SampleApp.KeywordCtorTarget(@class, @event)");
+    }
 }

@@ -36,7 +36,7 @@ internal class MapTargetInfo : IEquatable<MapTargetInfo>
 
         if (attributeInfo.TryGetParam<INamedTypeSymbol>("Config", out var configType))
         {
-            var configBase = configType.FindClosedBaseType(TypeFullNames.MapConfigClass);
+            var configBase = configType.GetBaseType(TypeFullNames.MapConfigClass);
             if (configBase is null)
             {
                 classInfo.Diagnostics.Report(

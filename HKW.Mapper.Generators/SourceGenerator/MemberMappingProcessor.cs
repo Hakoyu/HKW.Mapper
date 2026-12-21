@@ -37,7 +37,6 @@ internal sealed class MemberMappingProcessor
         var ignoredByList = (
             isField ? mapTarget.IgnoreFields : mapTarget.IgnoreProperties
         ).Contains(propertySymbol.Name);
-        var atts = propertySymbol.GetAttributes();
         var ignoreAttributeName = isField
             ? TypeFullNames.MapIgnoreFieldAttribute
             : TypeFullNames.MapIgnorePropertyAttribute;
@@ -47,13 +46,11 @@ internal sealed class MemberMappingProcessor
         var memberAttributeName = isField
             ? TypeFullNames.MapFieldAttribute
             : TypeFullNames.MapPropertyAttribute;
-        var ignoreAttribute = atts.FirstOrDefault(a =>
-            a.AttributeClass!.IsName(ignoreAttributeName)
-        );
-        var compositeAttributes = atts.Where(a => a.AttributeClass!.IsName(compositeAttributeName))
+        var ignoreAttribute = propertySymbol.Symbol.GetFirstAttribute(ignoreAttributeName);
+        var compositeAttributes = propertySymbol
+            .Symbol.GetAttributes(compositeAttributeName)
             .ToArray();
-        var propertyAttributes = atts.Where(a => a.AttributeClass!.IsName(memberAttributeName))
-            .ToArray();
+        var propertyAttributes = propertySymbol.Symbol.GetAttributes(memberAttributeName).ToArray();
         var targetCompositeAttributes = compositeAttributes
             .Where(attribute =>
                 _actions.GetCompositePropertyTargetName(attribute) == mapTarget.TargetName
@@ -374,8 +371,8 @@ internal sealed class MemberMappingProcessor
         )
             return;
 
-        var sourceType = ConverterMappingProcessor.UnwrapNullable(propertySymbol.Type);
-        var targetType = ConverterMappingProcessor.UnwrapNullable(targetProperty.Type);
+        var sourceType = propertySymbol.Type.UnwrapNullable();
+        var targetType = targetProperty.Type.UnwrapNullable();
         var typesMatchDirectly = propertySymbol.Type.SymbolEquals(targetProperty.Type);
         if (typesMatchDirectly is false && sourceType.SymbolEquals(targetType) is false)
         {
@@ -390,8 +387,8 @@ internal sealed class MemberMappingProcessor
 
         var source = $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath}";
         var target = $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}";
-        var sourceNullable = ConverterMappingProcessor.IsNullable(propertySymbol.Type);
-        var targetNullable = ConverterMappingProcessor.IsNullable(targetProperty.Type);
+        var sourceNullable = propertySymbol.Type.IsNullableType();
+        var targetNullable = targetProperty.Type.IsNullableType();
 
         if (sourceType.SpecialType != SpecialType.System_String)
         {
@@ -444,8 +441,8 @@ internal sealed class MemberMappingProcessor
         bool targetNullable
     )
     {
-        var unwrappedTypeName = ConverterMappingProcessor
-            .UnwrapNullable(targetMemberType)
+        var unwrappedTypeName = targetMemberType
+            .UnwrapNullable()
             .GetGlobalFullName(includeNullability: false);
         if (sourceMemberType.IsValueType && sourceNullable is false)
         {
