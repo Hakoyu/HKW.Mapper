@@ -22,22 +22,22 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="..\README.md">
+    <None Include="../README.md">
       <Pack>True</Pack>
-      <PackagePath>\</PackagePath>
+      <PackagePath>/</PackagePath>
     </None>
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference
-      Include="..\HKW.Mapper.Generators\HKW.Mapper.Generators.csproj"
+      Include="../HKW.Mapper.Generators/HKW.Mapper.Generators.csproj"
       ReferenceOutputAssembly="false"
     />
   </ItemGroup>
 
   <Target Name="IncludeGeneratorAnalyzers" Condition="'$(TargetFramework)' == 'netstandard2.0'">
     <PropertyGroup>
-      <GeneratorAssemblyPath>$(MSBuildThisFileDirectory)..\HKW.Mapper.Generators\bin\$(Configuration)\netstandard2.0\HKW.Mapper.Generators.dll</GeneratorAssemblyPath>
+      <GeneratorAssemblyPath>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'HKW.Mapper.Generators', 'bin', '$(Configuration)', 'netstandard2.0', 'HKW.Mapper.Generators.dll'))</GeneratorAssemblyPath>
     </PropertyGroup>
 
     <Error
