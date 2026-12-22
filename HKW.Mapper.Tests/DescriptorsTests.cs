@@ -35,10 +35,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0001_ReportsDuplicateTargetName()
+    public void HKWMAP0001_ReportsDuplicateTargetName()
     {
         AssertDiagnostic(
-            "MAP0001",
+            "HKWMAP0001",
             DiagnosticSeverity.Error,
             "MapTarget(typeof(TargetB)",
             ["Same", "already in use", "different target name"],
@@ -53,10 +53,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0002_ReportsMultipleSourcePropertiesForSameTargetProperty()
+    public void HKWMAP0002_ReportsMultipleSourcePropertiesForSameTargetProperty()
     {
         AssertDiagnostic(
-            "MAP0002",
+            "HKWMAP0002",
             DiagnosticSeverity.Error,
             "Second",
             ["First", "Second", "Value"],
@@ -75,7 +75,7 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0002_DoesNotReportDuplicateTargetsForAttributeConverters()
+    public void HKWMAP0002_DoesNotReportDuplicateTargetsForAttributeConverters()
     {
         const string source = """
             using HKW.Mapper;
@@ -108,11 +108,11 @@ public sealed class DescriptorsTests
             }
             """;
 
-        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "MAP0002"));
+        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "HKWMAP0002"));
     }
 
     [TestMethod]
-    public void MAP0002_DoesNotReportDuplicateTargetsForConfigConverters()
+    public void HKWMAP0002_DoesNotReportDuplicateTargetsForConfigConverters()
     {
         const string source = """
             using HKW.Mapper;
@@ -149,14 +149,14 @@ public sealed class DescriptorsTests
             }
             """;
 
-        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "MAP0002"));
+        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "HKWMAP0002"));
     }
 
     [TestMethod]
-    public void MAP0003_ReportsInvalidMapperConfigType()
+    public void HKWMAP0003_ReportsInvalidMapperConfigType()
     {
         AssertDiagnostic(
-            "MAP0003",
+            "HKWMAP0003",
             DiagnosticSeverity.Error,
             "MapTarget",
             ["BadConfig", "MapperConfig"],
@@ -170,10 +170,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0004_ReportsMissingTargetProperty()
+    public void HKWMAP0004_ReportsMissingTargetProperty()
     {
         AssertDiagnostic(
-            "MAP0004",
+            "HKWMAP0004",
             DiagnosticSeverity.Warning,
             "Value",
             ["Target.Value", "does not exist"],
@@ -182,10 +182,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0005_ReportsPropertyTypeMismatch()
+    public void HKWMAP0005_ReportsPropertyTypeMismatch()
     {
         AssertDiagnostic(
-            "MAP0005",
+            "HKWMAP0005",
             DiagnosticSeverity.Error,
             "Value",
             ["Target.Value", "incompatible type"],
@@ -197,10 +197,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0006_ReportsStaticTargetProperty()
+    public void HKWMAP0006_ReportsStaticTargetProperty()
     {
         AssertDiagnostic(
-            "MAP0006",
+            "HKWMAP0006",
             DiagnosticSeverity.Error,
             "Value",
             ["Value", "static"],
@@ -209,10 +209,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0007_ReportsInaccessibleTargetSetter()
+    public void HKWMAP0007_ReportsInaccessibleTargetSetter()
     {
         AssertDiagnostic(
-            "MAP0007",
+            "HKWMAP0007",
             DiagnosticSeverity.Error,
             "Value",
             ["Value", "setter", "accessibility"],
@@ -225,10 +225,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0008_ReportsReferenceTypeWithoutConverter()
+    public void HKWMAP0008_ReportsReferenceTypeWithoutConverter()
     {
         AssertDiagnostic(
-            "MAP0008",
+            "HKWMAP0008",
             DiagnosticSeverity.Error,
             "Value",
             ["Source.Value", "reference type"],
@@ -240,10 +240,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0009_ReportsInvalidPropertyConverterType()
+    public void HKWMAP0009_ReportsInvalidPropertyConverterType()
     {
         AssertDiagnostic(
-            "MAP0009",
+            "HKWMAP0009",
             DiagnosticSeverity.Error,
             "MapProperty",
             ["BadConverter", "IMapConverter"],
@@ -261,10 +261,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0010_ReportsIncompatiblePropertyConverterTypes()
+    public void HKWMAP0010_ReportsIncompatiblePropertyConverterTypes()
     {
         AssertDiagnostic(
-            "MAP0010",
+            "HKWMAP0010",
             DiagnosticSeverity.Error,
             "MapProperty",
             ["string", "int", "incompatible"],
@@ -286,10 +286,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0011_ReportsInvalidConfigConverterPropertyName()
+    public void HKWMAP0011_ReportsInvalidConfigConverterPropertyName()
     {
         AssertDiagnostic(
-            "MAP0011",
+            "HKWMAP0011",
             DiagnosticSeverity.Error,
             "ValueConverter",
             ["source member name", "non-empty string"],
@@ -300,10 +300,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0012_ReportsMissingConfigActionPropertyName()
+    public void HKWMAP0012_ReportsMissingConfigActionPropertyName()
     {
         AssertDiagnostic(
-            "MAP0012",
+            "HKWMAP0012",
             DiagnosticSeverity.Error,
             "Run",
             ["action member name", "non-empty string", "action mode"],
@@ -312,10 +312,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0013_ReportsDuplicateConfigActionsForProperty()
+    public void HKWMAP0013_ReportsDuplicateConfigActionsForProperty()
     {
         AssertDiagnostic(
-            "MAP0013",
+            "HKWMAP0013",
             DiagnosticSeverity.Error,
             "Second",
             ["one map config action", "member", "action mode"],
@@ -327,10 +327,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0014_ReportsConfigActionWithParameters()
+    public void HKWMAP0014_ReportsConfigActionWithParameters()
     {
         AssertDiagnostic(
-            "MAP0014",
+            "HKWMAP0014",
             DiagnosticSeverity.Error,
             "Run",
             ["cannot declare parameters"],
@@ -339,10 +339,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0015_ReportsInaccessibleConfigAction()
+    public void HKWMAP0015_ReportsInaccessibleConfigAction()
     {
         AssertDiagnostic(
-            "MAP0015",
+            "HKWMAP0015",
             DiagnosticSeverity.Error,
             "Run",
             ["internal or public"],
@@ -351,10 +351,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0016_ReportsPropertyMappingForUnconfiguredTarget()
+    public void HKWMAP0016_ReportsPropertyMappingForUnconfiguredTarget()
     {
         AssertDiagnostic(
-            "MAP0016",
+            "HKWMAP0016",
             DiagnosticSeverity.Warning,
             "MapProperty",
             ["Other", "does not match any MapTarget"],
@@ -372,10 +372,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0017_ReportsMultiplePropertyMappingsForSameTarget()
+    public void HKWMAP0017_ReportsMultiplePropertyMappingsForSameTarget()
     {
         AssertDiagnostic(
-            "MAP0017",
+            "HKWMAP0017",
             DiagnosticSeverity.Error,
             "Value",
             ["Value", "more than one"],
@@ -393,10 +393,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0018_ReportsMapperConfigTypeMismatch()
+    public void HKWMAP0018_ReportsMapperConfigTypeMismatch()
     {
         AssertDiagnostic(
-            "MAP0018",
+            "HKWMAP0018",
             DiagnosticSeverity.Error,
             "MapTarget",
             ["OtherSource", "Source", "Target"],
@@ -414,10 +414,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0019_ReportsInvalidCompositeConverterType()
+    public void HKWMAP0019_ReportsInvalidCompositeConverterType()
     {
         AssertDiagnostic(
-            "MAP0019",
+            "HKWMAP0019",
             DiagnosticSeverity.Error,
             "MapCompositeProperty",
             ["BadConverter", "IMapCompositeConverter"],
@@ -430,10 +430,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0020_ReportsNonTupleCompositeConverterTarget()
+    public void HKWMAP0020_ReportsNonTupleCompositeConverterTarget()
     {
         AssertDiagnostic(
-            "MAP0020",
+            "HKWMAP0020",
             DiagnosticSeverity.Error,
             "MapCompositeProperty",
             ["ScalarConverter", "ValueTuple"],
@@ -452,10 +452,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0021_ReportsCompositeTargetCountMismatch()
+    public void HKWMAP0021_ReportsCompositeTargetCountMismatch()
     {
         AssertDiagnostic(
-            "MAP0021",
+            "HKWMAP0021",
             DiagnosticSeverity.Error,
             "MapCompositeProperty",
             ["3 target members", "2 elements"],
@@ -469,10 +469,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0022_ReportsCompositeTargetTypeMismatch()
+    public void HKWMAP0022_ReportsCompositeTargetTypeMismatch()
     {
         AssertDiagnostic(
-            "MAP0022",
+            "HKWMAP0022",
             DiagnosticSeverity.Error,
             "MapCompositeProperty",
             ["Second", "int", "element 2", "string"],
@@ -485,10 +485,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0023_ReportsDuplicateCompositeTargetProperties()
+    public void HKWMAP0023_ReportsDuplicateCompositeTargetProperties()
     {
         AssertDiagnostic(
-            "MAP0023",
+            "HKWMAP0023",
             DiagnosticSeverity.Error,
             "MapCompositeProperty",
             ["two unique", "non-empty"],
@@ -501,10 +501,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0024_ReportsCompositeSourceTypeMismatch()
+    public void HKWMAP0024_ReportsCompositeSourceTypeMismatch()
     {
         AssertDiagnostic(
-            "MAP0024",
+            "HKWMAP0024",
             DiagnosticSeverity.Error,
             "MapCompositeProperty",
             ["string", "int", "source type"],
@@ -523,10 +523,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0025_ReportsDuplicateConfigCompositeTargetProperties()
+    public void HKWMAP0025_ReportsDuplicateConfigCompositeTargetProperties()
     {
         AssertDiagnostic(
-            "MAP0025",
+            "HKWMAP0025",
             DiagnosticSeverity.Error,
             "ValueConverter",
             ["source member", "two unique target members"],
@@ -539,10 +539,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0026_ReportsNonInlineConfigCompositeConverter()
+    public void HKWMAP0026_ReportsNonInlineConfigCompositeConverter()
     {
         AssertDiagnostic(
-            "MAP0026",
+            "HKWMAP0026",
             DiagnosticSeverity.Error,
             "ValueConverter",
             ["inline object initializer", "inline target member array"],
@@ -555,10 +555,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0027_ReportsConfigConverterOverridingAttributeConverter()
+    public void HKWMAP0027_ReportsConfigConverterOverridingAttributeConverter()
     {
         AssertDiagnostic(
-            "MAP0027",
+            "HKWMAP0027",
             DiagnosticSeverity.Warning,
             "MapProperty",
             ["config converter", "redundant mapping attribute"],
@@ -578,10 +578,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0028_ReportsIgnoreAttributeOverridingMappingAttribute()
+    public void HKWMAP0028_ReportsIgnoreAttributeOverridingMappingAttribute()
     {
         AssertDiagnostic(
-            "MAP0028",
+            "HKWMAP0028",
             DiagnosticSeverity.Warning,
             "MapIgnoreProperty",
             ["ignore configuration", "Value", "Target", "redundant mapping configuration"],
@@ -598,10 +598,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0028_ReportsMapTargetIgnoreOverridingFieldMapping()
+    public void HKWMAP0028_ReportsMapTargetIgnoreOverridingFieldMapping()
     {
         AssertDiagnostic(
-            "MAP0028",
+            "HKWMAP0028",
             DiagnosticSeverity.Warning,
             "MapTarget",
             ["ignore configuration", "Value", "Target"],
@@ -618,10 +618,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0028_ReportsConfigIgnoreOverridingConverter()
+    public void HKWMAP0028_ReportsConfigIgnoreOverridingConverter()
     {
         AssertDiagnostic(
-            "MAP0028",
+            "HKWMAP0028",
             DiagnosticSeverity.Warning,
             "IgnoreProperties",
             ["ignore configuration", "Value", "Target"],
@@ -641,10 +641,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0028_ReportsMapFieldIgnoreWithMappingOptions()
+    public void HKWMAP0028_ReportsMapFieldIgnoreWithMappingOptions()
     {
         AssertDiagnostic(
-            "MAP0028",
+            "HKWMAP0028",
             DiagnosticSeverity.Warning,
             "MapField",
             ["ignore configuration", "Value", "Target"],
@@ -661,7 +661,7 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0028_DoesNotReportTargetSpecificIgnoreForAnotherMapping()
+    public void HKWMAP0028_DoesNotReportTargetSpecificIgnoreForAnotherMapping()
     {
         const string source = """
             using HKW.Mapper;
@@ -677,14 +677,14 @@ public sealed class DescriptorsTests
             public sealed class TargetB { public int Value { get; set; } }
             """;
 
-        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "MAP0028"));
+        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "HKWMAP0028"));
     }
 
     [TestMethod]
-    public void MAP0029_ReportsCompositeAttributeOverridingPropertyAttribute()
+    public void HKWMAP0029_ReportsCompositeAttributeOverridingPropertyAttribute()
     {
         AssertDiagnostic(
-            "MAP0029",
+            "HKWMAP0029",
             DiagnosticSeverity.Warning,
             "MapCompositeProperty",
             ["composite mapping attribute", "regular mapping attribute"],
@@ -702,10 +702,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0030_ReportsInaccessibleSourceGetter()
+    public void HKWMAP0030_ReportsInaccessibleSourceGetter()
     {
         AssertDiagnostic(
-            "MAP0030",
+            "HKWMAP0030",
             DiagnosticSeverity.Error,
             "Value",
             ["Value", "getter", "accessibility"],
@@ -718,10 +718,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0030_UsesMemberDirectionForAccessorDiagnostics()
+    public void HKWMAP0030_UsesMemberDirectionForAccessorDiagnostics()
     {
         AssertDiagnostic(
-            "MAP0030",
+            "HKWMAP0030",
             DiagnosticSeverity.Error,
             "Value",
             ["Value", "getter", "accessibility"],
@@ -733,10 +733,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0031_ReportsReadonlyFieldForBothDirections()
+    public void HKWMAP0031_ReportsReadonlyFieldForBothDirections()
     {
         AssertDiagnostic(
-            "MAP0031",
+            "HKWMAP0031",
             DiagnosticSeverity.Error,
             "Value",
             ["Value", "From", "written"],
@@ -752,10 +752,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0031_ReportsReadonlyTargetFieldForMapTo()
+    public void HKWMAP0031_ReportsReadonlyTargetFieldForMapTo()
     {
         AssertDiagnostic(
-            "MAP0031",
+            "HKWMAP0031",
             DiagnosticSeverity.Error,
             "Value",
             ["Value", "To", "written"],
@@ -790,8 +790,8 @@ public sealed class DescriptorsTests
             """;
 
         var diagnostics = RunGenerator(source);
-        var targetAccessor = diagnostics.Single(d => d.Id == "MAP0007");
-        var referenceType = diagnostics.Single(d => d.Id == "MAP0008");
+        var targetAccessor = diagnostics.Single(d => d.Id == "HKWMAP0007");
+        var referenceType = diagnostics.Single(d => d.Id == "HKWMAP0008");
 
         Assert.AreEqual(
             "Target member accessor is inaccessible",
@@ -819,10 +819,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0033_ReportsMissingNestedSourcePathSegment()
+    public void HKWMAP0033_ReportsMissingNestedSourcePathSegment()
     {
         AssertDiagnostic(
-            "MAP0033",
+            "HKWMAP0033",
             DiagnosticSeverity.Warning,
             "Node",
             ["Source.Node.Missing.Value", "does not exist"],
@@ -840,10 +840,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0030_ReportsUnreadableIntermediateSourcePathSegment()
+    public void HKWMAP0030_ReportsUnreadableIntermediateSourcePathSegment()
     {
         AssertDiagnostic(
-            "MAP0030",
+            "HKWMAP0030",
             DiagnosticSeverity.Error,
             "Anchor",
             ["Anchor", "getter", "accessibility"],
@@ -864,10 +864,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0035_ReportsValueTypePropertyInWritableSourcePath()
+    public void HKWMAP0035_ReportsValueTypePropertyInWritableSourcePath()
     {
         AssertDiagnostic(
-            "MAP0035",
+            "HKWMAP0035",
             DiagnosticSeverity.Error,
             "Anchor",
             ["Point", "value type", "writable"],
@@ -888,10 +888,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0031_ReportsReadonlySourcePathFieldForMapFrom()
+    public void HKWMAP0031_ReportsReadonlySourcePathFieldForMapFrom()
     {
         AssertDiagnostic(
-            "MAP0031",
+            "HKWMAP0031",
             DiagnosticSeverity.Error,
             "Node",
             ["Node.Value", "From", "written"],
@@ -909,10 +909,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0004_ReportsMissingNestedTargetPathSegment()
+    public void HKWMAP0004_ReportsMissingNestedTargetPathSegment()
     {
         AssertDiagnostic(
-            "MAP0004",
+            "HKWMAP0004",
             DiagnosticSeverity.Warning,
             "Value",
             ["Target.Node.Missing.Value", "does not exist"],
@@ -930,10 +930,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0004_ReportsNestedTargetFieldWhenMapFieldsIsDisabled()
+    public void HKWMAP0004_ReportsNestedTargetFieldWhenMapFieldsIsDisabled()
     {
         AssertDiagnostic(
-            "MAP0004",
+            "HKWMAP0004",
             DiagnosticSeverity.Warning,
             "Value",
             ["Target.Node.Value", "does not exist"],
@@ -951,10 +951,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0007_ReportsUnreadableIntermediateTargetPathSegment()
+    public void HKWMAP0007_ReportsUnreadableIntermediateTargetPathSegment()
     {
         AssertDiagnostic(
-            "MAP0007",
+            "HKWMAP0007",
             DiagnosticSeverity.Error,
             "Value",
             ["Node", "getter", "accessibility"],
@@ -972,10 +972,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0032_ReportsValueTypePropertyInWritableTargetPath()
+    public void HKWMAP0032_ReportsValueTypePropertyInWritableTargetPath()
     {
         AssertDiagnostic(
-            "MAP0032",
+            "HKWMAP0032",
             DiagnosticSeverity.Error,
             "Value",
             ["Point", "value type", "writable"],
@@ -1015,7 +1015,7 @@ public sealed class DescriptorsTests
             public sealed class Node { public int Value { get; set; } }
             """;
 
-        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "MAP0002"));
+        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "HKWMAP0002"));
     }
 
     [TestMethod]
@@ -1038,7 +1038,7 @@ public sealed class DescriptorsTests
             public sealed class FromTarget { public int FromValue { get; set; } }
             """;
 
-        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "MAP0030"));
+        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "HKWMAP0030"));
     }
 
     [TestMethod]
@@ -1073,8 +1073,8 @@ public sealed class DescriptorsTests
 
         var diagnostics = RunGenerator(source);
 
-        Assert.IsFalse(diagnostics.Any(d => d.Id == "MAP0030"));
-        Assert.IsFalse(diagnostics.Any(d => d.Id == "MAP0031"));
+        Assert.IsFalse(diagnostics.Any(d => d.Id == "HKWMAP0030"));
+        Assert.IsFalse(diagnostics.Any(d => d.Id == "HKWMAP0031"));
     }
 
     [TestMethod]
@@ -1098,7 +1098,7 @@ public sealed class DescriptorsTests
         var diagnostics = RunGenerator(source);
         var diagnostic = diagnostics.Single();
 
-        Assert.AreEqual("MAP0036", diagnostic.Id);
+        Assert.AreEqual("HKWMAP0036", diagnostic.Id);
         Assert.AreEqual(DiagnosticSeverity.Warning, diagnostic.Severity);
         StringAssert.Contains(GetLocationText(diagnostic, source), "MapProperty");
         StringAssert.Contains(diagnostic.GetMessage(), "From");
@@ -1107,7 +1107,7 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0036_ReportsAllMemberAttributeDirectionConflicts()
+    public void HKWMAP0036_ReportsAllMemberAttributeDirectionConflicts()
     {
         const string source = """
             using HKW.Mapper;
@@ -1145,7 +1145,7 @@ public sealed class DescriptorsTests
             }
             """;
 
-        var diagnostics = RunGenerator(source).Where(d => d.Id == "MAP0036").ToArray();
+        var diagnostics = RunGenerator(source).Where(d => d.Id == "HKWMAP0036").ToArray();
 
         Assert.AreEqual(4, diagnostics.Length);
         Assert.IsTrue(diagnostics.All(d => d.Severity == DiagnosticSeverity.Warning));
@@ -1159,7 +1159,7 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0036_DoesNotReportWhenDirectionsOverlap()
+    public void HKWMAP0036_DoesNotReportWhenDirectionsOverlap()
     {
         const string source = """
             using HKW.Mapper;
@@ -1173,7 +1173,7 @@ public sealed class DescriptorsTests
             public sealed class Target { public int Value { get; set; } }
             """;
 
-        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "MAP0036"));
+        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "HKWMAP0036"));
     }
 
     [TestMethod]
@@ -1193,7 +1193,7 @@ public sealed class DescriptorsTests
             }
             """;
 
-        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "MAP0030"));
+        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "HKWMAP0030"));
     }
 
     [TestMethod]
@@ -1224,14 +1224,14 @@ public sealed class DescriptorsTests
             }
             """;
 
-        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "MAP0029"));
+        Assert.IsFalse(RunGenerator(source).Any(d => d.Id == "HKWMAP0029"));
     }
 
     [TestMethod]
-    public void MAP0037_ReportsUnknownConstructorTarget()
+    public void HKWMAP0037_ReportsUnknownConstructorTarget()
     {
         AssertDiagnostic(
-            "MAP0037",
+            "HKWMAP0037",
             DiagnosticSeverity.Error,
             "MapConstructor",
             ["Missing", "does not match"],
@@ -1246,10 +1246,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0038_ReportsMissingConstructorSignature()
+    public void HKWMAP0038_ReportsMissingConstructorSignature()
     {
         AssertDiagnostic(
-            "MAP0038",
+            "HKWMAP0038",
             DiagnosticSeverity.Error,
             "MapConstructor",
             ["Target", "string"],
@@ -1264,10 +1264,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0039_ReportsInaccessibleConstructor()
+    public void HKWMAP0039_ReportsInaccessibleConstructor()
     {
         AssertDiagnostic(
-            "MAP0039",
+            "HKWMAP0039",
             DiagnosticSeverity.Error,
             "MapConstructor",
             ["Target", "not accessible"],
@@ -1286,10 +1286,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0040_ReportsDuplicateConstructorSelection()
+    public void HKWMAP0040_ReportsDuplicateConstructorSelection()
     {
         AssertDiagnostic(
-            "MAP0040",
+            "HKWMAP0040",
             DiagnosticSeverity.Error,
             "MapConstructor(typeof(Target), typeof(int))",
             ["int", "Target"],
@@ -1309,10 +1309,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0041_ReportsReadonlyStructReverseMapping()
+    public void HKWMAP0041_ReportsReadonlyStructReverseMapping()
     {
         AssertDiagnostic(
-            "MAP0041",
+            "HKWMAP0041",
             DiagnosticSeverity.Error,
             "MapTarget",
             ["Source", "cannot be modified", "Direction"],
@@ -1326,10 +1326,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0042_ReportsUnmappedRequiredTargetMember()
+    public void HKWMAP0042_ReportsUnmappedRequiredTargetMember()
     {
         AssertDiagnostic(
-            "MAP0042",
+            "HKWMAP0042",
             DiagnosticSeverity.Error,
             "MapTarget",
             ["Name", "not initialized"],
@@ -1346,7 +1346,7 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0042_DoesNotReportExplicitlyIgnoredRequiredTargetMember()
+    public void HKWMAP0042_DoesNotReportExplicitlyIgnoredRequiredTargetMember()
     {
         const string source = """
             [MapTarget(typeof(Model))]
@@ -1359,11 +1359,11 @@ public sealed class DescriptorsTests
             }
             """;
 
-        Assert.IsFalse(RunGenerator(WithUsings(source)).Any(d => d.Id == "MAP0042"));
+        Assert.IsFalse(RunGenerator(WithUsings(source)).Any(d => d.Id == "HKWMAP0042"));
     }
 
     [TestMethod]
-    public void MAP0042_DoesNotReportRequiredTargetMemberIgnoredByMapTarget()
+    public void HKWMAP0042_DoesNotReportRequiredTargetMemberIgnoredByMapTarget()
     {
         const string source = """
             [MapTarget(typeof(Model), IgnoreProperties = new[] { nameof(Model.Obj) })]
@@ -1375,11 +1375,11 @@ public sealed class DescriptorsTests
             }
             """;
 
-        Assert.IsFalse(RunGenerator(WithUsings(source)).Any(d => d.Id == "MAP0042"));
+        Assert.IsFalse(RunGenerator(WithUsings(source)).Any(d => d.Id == "HKWMAP0042"));
     }
 
     [TestMethod]
-    public void MAP0042_DoesNotReportRequiredTargetMemberIgnoredByConfig()
+    public void HKWMAP0042_DoesNotReportRequiredTargetMemberIgnoredByConfig()
     {
         const string source = """
             [MapTarget(typeof(Model), typeof(Config))]
@@ -1398,11 +1398,11 @@ public sealed class DescriptorsTests
             }
             """;
 
-        Assert.IsFalse(RunGenerator(WithUsings(source)).Any(d => d.Id == "MAP0042"));
+        Assert.IsFalse(RunGenerator(WithUsings(source)).Any(d => d.Id == "HKWMAP0042"));
     }
 
     [TestMethod]
-    public void MAP0042_DoesNotReportRequiredFieldIgnoredByAnyMechanism()
+    public void HKWMAP0042_DoesNotReportRequiredFieldIgnoredByAnyMechanism()
     {
         var sources = new[]
         {
@@ -1448,11 +1448,11 @@ public sealed class DescriptorsTests
         };
 
         foreach (var source in sources)
-            Assert.IsFalse(RunGenerator(WithUsings(source)).Any(d => d.Id == "MAP0042"));
+            Assert.IsFalse(RunGenerator(WithUsings(source)).Any(d => d.Id == "HKWMAP0042"));
     }
 
     [TestMethod]
-    public void MAP0042_DoesNotReportRequiredPropertyIgnoredByMapProperty()
+    public void HKWMAP0042_DoesNotReportRequiredPropertyIgnoredByMapProperty()
     {
         const string source = """
             [MapTarget(typeof(Model))]
@@ -1465,14 +1465,14 @@ public sealed class DescriptorsTests
             }
             """;
 
-        Assert.IsFalse(RunGenerator(WithUsings(source)).Any(d => d.Id == "MAP0042"));
+        Assert.IsFalse(RunGenerator(WithUsings(source)).Any(d => d.Id == "HKWMAP0042"));
     }
 
     [TestMethod]
-    public void MAP0044_ReportsNullableCollectionToNonNullableImmutableTarget()
+    public void HKWMAP0044_ReportsNullableCollectionToNonNullableImmutableTarget()
     {
         AssertDiagnostic(
-            "MAP0044",
+            "HKWMAP0044",
             DiagnosticSeverity.Error,
             "Items",
             ["Items", "non-nullable collection"],
@@ -1492,7 +1492,7 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0045_WarnsAndKeepsMapToForInitOnlySourceMember()
+    public void HKWMAP0045_WarnsAndKeepsMapToForInitOnlySourceMember()
     {
         const string source = """
             using HKW.Mapper;
@@ -1502,16 +1502,16 @@ public sealed class DescriptorsTests
             """;
 
         var diagnostics = RunGenerator(source);
-        var diagnostic = diagnostics.Single(x => x.Id == "MAP0045");
+        var diagnostic = diagnostics.Single(x => x.Id == "HKWMAP0045");
 
         Assert.AreEqual(DiagnosticSeverity.Warning, diagnostic.Severity);
     }
 
     [TestMethod]
-    public void MAP0046_ReportsConditionalInitOnlyTargetMember()
+    public void HKWMAP0046_ReportsConditionalInitOnlyTargetMember()
     {
         AssertDiagnostic(
-            "MAP0046",
+            "HKWMAP0046",
             DiagnosticSeverity.Error,
             "MapProperty",
             ["Value", "init-only or required", "MapTo condition"],
@@ -1528,10 +1528,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0046_ReportsConditionalRequiredTargetMember()
+    public void HKWMAP0046_ReportsConditionalRequiredTargetMember()
     {
         AssertDiagnostic(
-            "MAP0046",
+            "HKWMAP0046",
             DiagnosticSeverity.Error,
             "MapProperty",
             ["Value", "init-only or required", "MapTo condition"],
@@ -1549,7 +1549,7 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0047_ReportsInvalidMapSourceContainers()
+    public void HKWMAP0047_ReportsInvalidMapSourceContainers()
     {
         const string source = """
             using HKW.Mapper;
@@ -1572,17 +1572,17 @@ public sealed class DescriptorsTests
             }
             """;
 
-        var diagnostics = RunGenerator(source).Where(x => x.Id == "MAP0047").ToArray();
+        var diagnostics = RunGenerator(source).Where(x => x.Id == "HKWMAP0047").ToArray();
 
         Assert.AreEqual(4, diagnostics.Length);
         Assert.IsTrue(diagnostics.All(x => x.Severity == DiagnosticSeverity.Error));
     }
 
     [TestMethod]
-    public void MAP0048_ReportsMapSourceConflictWithMapTarget()
+    public void HKWMAP0048_ReportsMapSourceConflictWithMapTarget()
     {
         AssertDiagnostic(
-            "MAP0048",
+            "HKWMAP0048",
             DiagnosticSeverity.Error,
             "MapSource",
             ["Target", "Source", "already declared"],
@@ -1598,10 +1598,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0048_ReportsDuplicateMapSourceTargetName()
+    public void HKWMAP0048_ReportsDuplicateMapSourceTargetName()
     {
         AssertDiagnostic(
-            "MAP0048",
+            "HKWMAP0048",
             DiagnosticSeverity.Error,
             "MapSource",
             ["Same", "Source", "already declared"],
@@ -1618,10 +1618,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0049_ReportsUnavailableIgnoredProperty()
+    public void HKWMAP0049_ReportsUnavailableIgnoredProperty()
     {
         AssertDiagnostic(
-            "MAP0049",
+            "HKWMAP0049",
             DiagnosticSeverity.Warning,
             "MapTarget",
             ["property", "Missing", "Target", "mapping scope"],
@@ -1634,10 +1634,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0049_ReportsIgnoredFieldWhenFieldMappingIsDisabled()
+    public void HKWMAP0049_ReportsIgnoredFieldWhenFieldMappingIsDisabled()
     {
         AssertDiagnostic(
-            "MAP0049",
+            "HKWMAP0049",
             DiagnosticSeverity.Warning,
             "MapTarget",
             ["field", "Value", "Target", "mapping scope"],
@@ -1650,10 +1650,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0050_ReportsUnanalyzableConfigIgnoreInitializer()
+    public void HKWMAP0050_ReportsUnanalyzableConfigIgnoreInitializer()
     {
         AssertDiagnostic(
-            "MAP0050",
+            "HKWMAP0050",
             DiagnosticSeverity.Warning,
             "IgnoreProperties",
             ["IgnoreProperties", "statically analyzable", "string array"],
@@ -1672,10 +1672,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0051_ReportsInvalidMapSourceConstructorContainer()
+    public void HKWMAP0051_ReportsInvalidMapSourceConstructorContainer()
     {
         AssertDiagnostic(
-            "MAP0051",
+            "HKWMAP0051",
             DiagnosticSeverity.Error,
             "MapSourceConstructor",
             ["top-level", "static partial", "MapSource"],
@@ -1703,14 +1703,14 @@ public sealed class DescriptorsTests
             public static partial class Mappings;
             """;
 
-        Assert.IsFalse(RunGenerator(source).Any(x => x.Id == "MAP0038"));
+        Assert.IsFalse(RunGenerator(source).Any(x => x.Id == "HKWMAP0038"));
     }
 
     [TestMethod]
-    public void MAP0052_ReportsUnknownMapSourceConstructorSource()
+    public void HKWMAP0052_ReportsUnknownMapSourceConstructorSource()
     {
         AssertDiagnostic(
-            "MAP0052",
+            "HKWMAP0052",
             DiagnosticSeverity.Error,
             "MapSourceConstructor",
             ["OtherSource", "does not match", "MapSource"],
@@ -1727,10 +1727,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0053_ReportsUnknownMapSourceConstructorTarget()
+    public void HKWMAP0053_ReportsUnknownMapSourceConstructorTarget()
     {
         AssertDiagnostic(
-            "MAP0053",
+            "HKWMAP0053",
             DiagnosticSeverity.Error,
             "MapSourceConstructor",
             ["OtherTarget", "Source", "does not match"],
@@ -1747,10 +1747,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0038_ReportsMissingMapSourceConstructorSignature()
+    public void HKWMAP0038_ReportsMissingMapSourceConstructorSignature()
     {
         AssertDiagnostic(
-            "MAP0038",
+            "HKWMAP0038",
             DiagnosticSeverity.Error,
             "MapSourceConstructor",
             ["Target", "string"],
@@ -1766,10 +1766,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0039_ReportsInaccessibleMapSourceConstructor()
+    public void HKWMAP0039_ReportsInaccessibleMapSourceConstructor()
     {
         AssertDiagnostic(
-            "MAP0039",
+            "HKWMAP0039",
             DiagnosticSeverity.Error,
             "MapSourceConstructor",
             ["Target", "not accessible"],
@@ -1788,10 +1788,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0040_ReportsDuplicateMapSourceConstructorSelection()
+    public void HKWMAP0040_ReportsDuplicateMapSourceConstructorSelection()
     {
         AssertDiagnostic(
-            "MAP0040",
+            "HKWMAP0040",
             DiagnosticSeverity.Error,
             "MapSourceConstructor",
             ["int", "Target"],
@@ -1808,10 +1808,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0054_ReportsDuplicateConfigConverters()
+    public void HKWMAP0054_ReportsDuplicateConfigConverters()
     {
         AssertDiagnostic(
-            "MAP0054",
+            "HKWMAP0054",
             DiagnosticSeverity.Error,
             "SecondConverter",
             ["Config", "Value"],
@@ -1832,10 +1832,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0055_ReportsNonInstantiableConverter()
+    public void HKWMAP0055_ReportsNonInstantiableConverter()
     {
         AssertDiagnostic(
-            "MAP0055",
+            "HKWMAP0055",
             DiagnosticSeverity.Error,
             "MapProperty",
             ["AbstractConverter", "parameterless"],
@@ -1857,10 +1857,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0056_ReportsNonInstantiableConfig()
+    public void HKWMAP0056_ReportsNonInstantiableConfig()
     {
         AssertDiagnostic(
-            "MAP0056",
+            "HKWMAP0056",
             DiagnosticSeverity.Error,
             "MapTarget",
             ["Config", "Source", "Target"],
@@ -1877,10 +1877,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0057_ReportsGenericMapTargetSource()
+    public void HKWMAP0057_ReportsGenericMapTargetSource()
     {
         AssertDiagnostic(
-            "MAP0057",
+            "HKWMAP0057",
             DiagnosticSeverity.Error,
             "MapTarget",
             ["Source", "MapSourceAttribute"],
@@ -1893,10 +1893,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0054_ReportsDuplicateConvertersOnConfigBase()
+    public void HKWMAP0054_ReportsDuplicateConvertersOnConfigBase()
     {
         AssertDiagnostic(
-            "MAP0054",
+            "HKWMAP0054",
             DiagnosticSeverity.Error,
             "SecondConverter",
             ["ConfigBase", "Value"],
@@ -1921,10 +1921,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0058_ReportsProtectedSourceType()
+    public void HKWMAP0058_ReportsProtectedSourceType()
     {
         AssertDiagnostic(
-            "MAP0058",
+            "HKWMAP0058",
             DiagnosticSeverity.Error,
             "MapTarget",
             ["Source", "not accessible"],
@@ -1940,10 +1940,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0034_ReportsStaticSourcePathSegment()
+    public void HKWMAP0034_ReportsStaticSourcePathSegment()
     {
         AssertDiagnostic(
-            "MAP0034",
+            "HKWMAP0034",
             DiagnosticSeverity.Error,
             "Anchor",
             ["Anchor.StaticText", "is static"],
@@ -1969,10 +1969,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0043_ReportsInitOnlyTargetWithConverter()
+    public void HKWMAP0043_ReportsInitOnlyTargetWithConverter()
     {
         AssertDiagnostic(
-            "MAP0043",
+            "HKWMAP0043",
             DiagnosticSeverity.Error,
             "Value",
             ["Value", "object initializer"],
@@ -1999,10 +1999,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0043_ReportsInitOnlyTargetWithConfigConverter()
+    public void HKWMAP0043_ReportsInitOnlyTargetWithConfigConverter()
     {
         AssertDiagnostic(
-            "MAP0043",
+            "HKWMAP0043",
             DiagnosticSeverity.Error,
             "Value",
             ["Value", "object initializer"],
@@ -2029,7 +2029,7 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0048_ReportsCrossContainerDuplicateMapSourceTargetName()
+    public void HKWMAP0048_ReportsCrossContainerDuplicateMapSourceTargetName()
     {
         var diagnostics = RunGenerator(
             WithUsings(
@@ -2045,14 +2045,14 @@ public sealed class DescriptorsTests
                 """
             )
         );
-        Assert.IsTrue(diagnostics.Any(x => x.Id == "MAP0048"));
+        Assert.IsTrue(diagnostics.Any(x => x.Id == "HKWMAP0048"));
     }
 
     [TestMethod]
-    public void MAP0008_ReportsNullableReferenceTypeToNonNullableTarget()
+    public void HKWMAP0008_ReportsNullableReferenceTypeToNonNullableTarget()
     {
         AssertDiagnostic(
-            "MAP0008",
+            "HKWMAP0008",
             DiagnosticSeverity.Error,
             "Child",
             ["Source.Child", "reference type"],
@@ -2078,7 +2078,7 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0010_DoesNotCascadeIntoMAP0005()
+    public void HKWMAP0010_DoesNotCascadeIntoHKWMAP0005()
     {
         var diagnostics = RunGenerator(
             WithUsings(
@@ -2103,8 +2103,8 @@ public sealed class DescriptorsTests
                 """
             )
         );
-        Assert.IsTrue(diagnostics.Any(x => x.Id == "MAP0010"));
-        Assert.IsFalse(diagnostics.Any(x => x.Id == "MAP0005"));
+        Assert.IsTrue(diagnostics.Any(x => x.Id == "HKWMAP0010"));
+        Assert.IsFalse(diagnostics.Any(x => x.Id == "HKWMAP0005"));
     }
 
     [TestMethod]
@@ -2132,8 +2132,8 @@ public sealed class DescriptorsTests
             """
         );
         var diagnostics = RunGenerator(source);
-        Assert.IsTrue(diagnostics.Any(x => x.Id == "MAP0047"));
-        Assert.IsTrue(diagnostics.Any(x => x.Id == "MAP0005"));
+        Assert.IsTrue(diagnostics.Any(x => x.Id == "HKWMAP0047"));
+        Assert.IsTrue(diagnostics.Any(x => x.Id == "HKWMAP0005"));
     }
 
     [TestMethod]
@@ -2159,14 +2159,14 @@ public sealed class DescriptorsTests
             """
         );
         var diagnostics = RunGenerator(source);
-        Assert.IsTrue(diagnostics.Any(x => x.Id == "MAP0005"));
+        Assert.IsTrue(diagnostics.Any(x => x.Id == "HKWMAP0005"));
     }
 
     [TestMethod]
     public void NullableValueTypeIntermediatePath_ReportsNotWritableOnWriteDirection()
     {
         AssertDiagnostic(
-            "MAP0032",
+            "HKWMAP0032",
             DiagnosticSeverity.Error,
             "Code",
             ["Box", "Box.Code"],
@@ -2227,14 +2227,14 @@ public sealed class DescriptorsTests
                 """
             )
         );
-        Assert.AreEqual(2, diagnostics.Count(d => d.Id == "MAP0005"));
+        Assert.AreEqual(2, diagnostics.Count(d => d.Id == "HKWMAP0005"));
     }
 
     [TestMethod]
-    public void MAP0059_ReportsDistinctEnumsWithMismatchedMembersOrUnderlyingType()
+    public void HKWMAP0059_ReportsDistinctEnumsWithMismatchedMembersOrUnderlyingType()
     {
         AssertDiagnostic(
-            "MAP0059",
+            "HKWMAP0059",
             DiagnosticSeverity.Error,
             "Status",
             ["SourceStatus", "TargetStatus", "identical definitions"],
@@ -2249,7 +2249,7 @@ public sealed class DescriptorsTests
         );
 
         AssertDiagnostic(
-            "MAP0059",
+            "HKWMAP0059",
             DiagnosticSeverity.Error,
             "Items",
             ["ByteStatus", "IntStatus", "identical definitions"],
@@ -2266,10 +2266,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0060_ReportsUnavailableOrIncompatibleExplicitNestedMapping()
+    public void HKWMAP0060_ReportsUnavailableOrIncompatibleExplicitNestedMapping()
     {
         AssertDiagnostic(
-            "MAP0060",
+            "HKWMAP0060",
             DiagnosticSeverity.Error,
             "Child",
             ["Child", "ChildSource", "ChildTarget", "no declared"],
@@ -2288,7 +2288,7 @@ public sealed class DescriptorsTests
         );
 
         AssertDiagnostic(
-            "MAP0060",
+            "HKWMAP0060",
             DiagnosticSeverity.Error,
             "Child",
             ["Child", "MapDirections.From"],
@@ -2309,10 +2309,10 @@ public sealed class DescriptorsTests
     }
 
     [TestMethod]
-    public void MAP0061_ReportsUnsupportedFeaturesInExpressionProjection()
+    public void HKWMAP0061_ReportsUnsupportedFeaturesInExpressionProjection()
     {
         AssertDiagnostic(
-            "MAP0061",
+            "HKWMAP0061",
             DiagnosticSeverity.Error,
             "MapProperty",
             ["Target", "custom converter"],
@@ -2334,7 +2334,7 @@ public sealed class DescriptorsTests
         );
 
         AssertDiagnostic(
-            "MAP0061",
+            "HKWMAP0061",
             DiagnosticSeverity.Error,
             "MapTarget",
             ["Target", "Direction"],

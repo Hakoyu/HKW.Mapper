@@ -445,11 +445,14 @@ public sealed class IncrementalGeneratorTests
     }
 
     [TestMethod]
-    [DataRow("public class Bad;", "MAP0003")]
-    [DataRow("public class Bad(Other s, Dto t) : MapperConfigBase<Other, Dto>(s, t);", "MAP0018")]
+    [DataRow("public class Bad;", "HKWMAP0003")]
+    [DataRow(
+        "public class Bad(Other s, Dto t) : MapperConfigBase<Other, Dto>(s, t);",
+        "HKWMAP0018"
+    )]
     [DataRow(
         "public abstract class Bad(Item s, Dto t) : MapperConfigBase<Item, Dto>(s, t);",
-        "MAP0056"
+        "HKWMAP0056"
     )]
     public void InvalidExternalConfig_IsNotUsedForNestedMapping(string config, string diagnostic)
     {
@@ -476,7 +479,7 @@ public sealed class IncrementalGeneratorTests
             public static partial class Skipped;
             {{winner}}
             """,
-            "MAP0048"
+            "HKWMAP0048"
         );
     }
 
@@ -676,7 +679,7 @@ public sealed class IncrementalGeneratorTests
             compilation,
             parseOptions: ParseOptions
         );
-        Assert.AreEqual(1, firstRun.GetDiagnostics("MAP0060").Length);
+        Assert.AreEqual(1, firstRun.GetDiagnostics("HKWMAP0060").Length);
 
         var updatedTree = CSharpSyntaxTree.ParseText(
             updatedMapping,
@@ -685,6 +688,6 @@ public sealed class IncrementalGeneratorTests
         );
         var secondRun = firstRun.RunAgain(compilation.ReplaceSyntaxTree(mappingTree, updatedTree));
         secondRun.ThrowIfErrors();
-        Assert.AreEqual(0, secondRun.GetDiagnostics("MAP0060").Length);
+        Assert.AreEqual(0, secondRun.GetDiagnostics("HKWMAP0060").Length);
     }
 }

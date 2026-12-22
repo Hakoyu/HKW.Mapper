@@ -318,14 +318,14 @@ public sealed class MapConfigAsyncConfiguration
     }
 }
 
-#pragma warning disable MAP0027
+#pragma warning disable HKWMAP0027
 [MapTarget(typeof(MapConfigRedirectTarget), typeof(MapConfigRedirectConfiguration))]
 public sealed class MapConfigRedirectSource
 {
     [MapProperty(typeof(MapConfigRedirectTarget), nameof(MapConfigRedirectTarget.Text))]
     public int Number { get; set; }
 }
-#pragma warning restore MAP0027
+#pragma warning restore HKWMAP0027
 
 public sealed class MapConfigRedirectTarget
 {
@@ -455,7 +455,7 @@ public sealed class MapConfigMemberConfiguration
         );
 }
 
-#pragma warning disable MAP0027
+#pragma warning disable HKWMAP0027
 [MapTarget(typeof(MapConfigPriorityTarget), typeof(MapConfigPriorityConfiguration))]
 public sealed class MapConfigPrioritySource
 {
@@ -633,4 +633,4 @@ public sealed class MapConfigCompositeConfiguration
             }
         );
 }
-#pragma warning restore MAP0027
+#pragma warning restore HKWMAP0027

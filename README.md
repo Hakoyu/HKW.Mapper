@@ -136,7 +136,7 @@ var dto = user.MapTo((UserDto?)null, 3);
 
 生成器仍以 `netstandard2.0` 为目标，并只在消费项目的编译中实际存在相应 Immutable/Frozen 类型时生成相关 API 调用；Frozen 集合通常要求消费项目使用支持 `System.Collections.Frozen` 的目标框架。
 
-`ImmutableArray<T>?` 的 `null` 和未初始化值含义不同：前者映射到可空目标时保留 `null`，后者映射为空集合。只校验成员实际启用的方向。若输出集合无法构造或不支持写入（例如 `IReadOnlyList<T>`），请指定转换器或禁用该方向，否则会报告 `MAP0005`。
+`ImmutableArray<T>?` 的 `null` 和未初始化值含义不同：前者映射到可空目标时保留 `null`，后者映射为空集合。只校验成员实际启用的方向。若输出集合无法构造或不支持写入（例如 `IReadOnlyList<T>`），请指定转换器或禁用该方向，否则会报告 `HKWMAP0005`。
 
 ## 属性配置
 
@@ -155,9 +155,9 @@ public sealed class User
 }
 ```
 
-无论通过 `[MapIgnoreProperty]`、`MapTarget.IgnoreProperties`、配置类的 `IgnoreProperties`，还是 `[MapProperty(..., Ignore = true)]` 忽略属性，如果该属性同时是待创建目标的 `required` 成员，生成器都不会报告 `MAP0042`，但也不会生成自动创建目标实例的重载；调用方需要提供已有目标实例。
+无论通过 `[MapIgnoreProperty]`、`MapTarget.IgnoreProperties`、配置类的 `IgnoreProperties`，还是 `[MapProperty(..., Ignore = true)]` 忽略属性，如果该属性同时是待创建目标的 `required` 成员，生成器都不会报告 `HKWMAP0042`，但也不会生成自动创建目标实例的重载；调用方需要提供已有目标实例。
 
-成员级 `[MapIgnoreProperty]` 对该属性的所有映射目标生效，其他三种方式仅对指定的映射目标生效。忽略配置始终优先于同一目标的映射特性或配置转换器；存在冲突时报告 `MAP0028` 警告。忽略列表中的成员不存在或不在当前映射范围时报告 `MAP0049`；配置类忽略列表无法静态解析时报告 `MAP0050`。
+成员级 `[MapIgnoreProperty]` 对该属性的所有映射目标生效，其他三种方式仅对指定的映射目标生效。忽略配置始终优先于同一目标的映射特性或配置转换器；存在冲突时报告 `HKWMAP0028` 警告。忽略列表中的成员不存在或不在当前映射范围时报告 `HKWMAP0049`；配置类忽略列表无法静态解析时报告 `HKWMAP0050`。
 
 `MapParentProperties` 默认为 `false`；设置为 `true` 后，映射会包含源类型的可访问父类属性。也可以按映射目标批量忽略源属性；配置类中的忽略项会与 `MapTarget` 上的忽略项合并：
 
@@ -252,7 +252,7 @@ public string? DisplayName { get; set; }
 
 `Source` 和 `Target` 始终表示 `[MapTarget]` 声明中的原始源、目标角色，不会因 `MapTo` 或 `MapFrom` 方向而交换。因此，上例的 `MapFromCondition` 仅在 `source.DisplayName` 为 null 时把目标值写回。引用类型检查 null；值类型（包括 `Nullable<T>`）与 `default(T)` 比较。
 
-复合映射的 Target 条件会同时检查全部目标成员：`TargetIsDefault` 仅在所有目标成员都为空/default 时成立，`TargetIsNotDefault` 是该整体条件的逻辑取反。条件不成立时会跳过整段成员映射，包括 `BeforeProperty`、转换器/赋值或集合更新以及 `AfterProperty`。条件式 `MapTo` 无法表示为对象初始化器中的 `init`/`required` 赋值，此时生成器报告 `MAP0046` 并跳过该方向。同样，`init` 目标成员若依赖需要目标实例或配置对象的转换器（`IMapConverter` / `MapConfigMemberConverter`），无法在对象初始化器中求值，生成器会报告 `MAP0043`。
+复合映射的 Target 条件会同时检查全部目标成员：`TargetIsDefault` 仅在所有目标成员都为空/default 时成立，`TargetIsNotDefault` 是该整体条件的逻辑取反。条件不成立时会跳过整段成员映射，包括 `BeforeProperty`、转换器/赋值或集合更新以及 `AfterProperty`。条件式 `MapTo` 无法表示为对象初始化器中的 `init`/`required` 赋值，此时生成器报告 `HKWMAP0046` 并跳过该方向。同样，`init` 目标成员若依赖需要目标实例或配置对象的转换器（`IMapConverter` / `MapConfigMemberConverter`），无法在对象初始化器中求值，生成器会报告 `HKWMAP0043`。
 
 ## 字段配置
 
@@ -281,7 +281,7 @@ public sealed class UserDto
 }
 ```
 
-字段可通过 `[MapIgnoreField]`、`MapTarget.IgnoreFields`、配置类 `IgnoreFields` 或 `[MapField(..., Ignore = true)]` 忽略，并遵循与属性相同的作用域、优先级、冲突警告及 `required` 处理规则。`MapParentFields` 独立控制父类字段；字段映射未启用、父字段超出当前范围或名称不存在时，忽略列表条目会报告 `MAP0049`。配置类也可通过可静态解析的 `string[] IgnoreFields` 合并忽略项。readonly 字段可以读取：源 readonly 字段支持 `MapTo`，目标 readonly 字段支持 `MapFrom`。如果当前 `Direction` 需要写入 readonly 字段（包括默认的 `Both`），生成器会报告 `MAP0031` 并跳过该成员。
+字段可通过 `[MapIgnoreField]`、`MapTarget.IgnoreFields`、配置类 `IgnoreFields` 或 `[MapField(..., Ignore = true)]` 忽略，并遵循与属性相同的作用域、优先级、冲突警告及 `required` 处理规则。`MapParentFields` 独立控制父类字段；字段映射未启用、父字段超出当前范围或名称不存在时，忽略列表条目会报告 `HKWMAP0049`。配置类也可通过可静态解析的 `string[] IgnoreFields` 合并忽略项。readonly 字段可以读取：源 readonly 字段支持 `MapTo`，目标 readonly 字段支持 `MapFrom`。如果当前 `Direction` 需要写入 readonly 字段（包括默认的 `Both`），生成器会报告 `HKWMAP0031` 并跳过该成员。
 
 `MapFieldAttribute` 支持与 `MapPropertyAttribute` 相同的重命名、点分目标成员路径、根相对 `SourcePath`、`IMapConverter<TSourceValue, TTargetValue>`、`MapType` 和忽略设置。路径可以混合属性与字段，例如 `Address.City.Name` 的任一段都可以是字段；只要源或目标路径包含字段，就必须在 `MapTargetAttribute` 上启用 `MapFields = true`。路径遵循与属性路径相同的直接访问和 null 行为。一个源字段映射到多个目标成员时，使用 `MapCompositeFieldAttribute` 和 `IMapCompositeConverter<TSourceValue, TTargetValues>`；`MapCompositeFieldAttribute` 也支持 `SourcePath`，但组合映射的目标名称仍不支持点分路径。
 
@@ -379,7 +379,7 @@ public sealed class OrderMapperConfig : MapperConfigBase<Order, OrderDto>
 }
 ```
 
-配置类转换器按源成员名和目标成员名查找，源和目标可分别为属性或字段。对于同一成员，配置类接管转换器实现与目标成员名，同时保留源成员特性（如 `[MapProperty]`）上声明的 `Direction`、`SourcePath`、`MapToCondition` 和 `MapFromCondition`；仅当特性上同时声明了被覆盖的冗余转换器或目标名时才会报告 `MAP0027` 警告。
+配置类转换器按源成员名和目标成员名查找，源和目标可分别为属性或字段。对于同一成员，配置类接管转换器实现与目标成员名，同时保留源成员特性（如 `[MapProperty]`）上声明的 `Direction`、`SourcePath`、`MapToCondition` 和 `MapFromCondition`；仅当特性上同时声明了被覆盖的冗余转换器或目标名时才会报告 `HKWMAP0027` 警告。
 
 ### 零分配静态配置与无装箱强类型转换器
 
@@ -475,7 +475,7 @@ public sealed class User
 - `None`：默认行为；引用类型不会自动映射，值类型按普通赋值映射，如果属性类型实现了 `ICloneable`，则会调用 `Clone()` 进行复制。
 - `Reference`：允许直接复制引用
 - `ConstructFromSelf`：使用目标类型可用的自身构造函数创建新对象
-- `Nested`：显式使用已声明的 `[MapTarget]` 或 `[MapSource]` 递归映射嵌套单对象成员（目标已有非 null 引用实例时原地更新以保留未映射属性，为 null 或 `init`/值类型时自动创建；未找到兼容嵌套映射时报告 `MAP0060`）
+- `Nested`：显式使用已声明的 `[MapTarget]` 或 `[MapSource]` 递归映射嵌套单对象成员（目标已有非 null 引用实例时原地更新以保留未映射属性，为 null 或 `init`/值类型时自动创建；未找到兼容嵌套映射时报告 `HKWMAP0060`）
 
 同类型集合元素会采用直接赋值，不会隐式深拷贝；这意味着 `List<MyModel>` 到 `List<MyModel>` 的集合映射会复制元素引用。若需要对象深拷贝，应为元素类型声明独立映射、使用不同元素类型，或提供自定义转换器。集合元素本身也可以是一维交错数组或嵌套集合（例如 `int[][]`、`List<Item[]>`、`List<List<Item>>`、`Dictionary<string, List<Item>>`），生成器会递归生成对应的多层集合映射并自动预分配已知的 `List`/`Dictionary` 容量。
 
@@ -484,7 +484,7 @@ public sealed class User
 当源成员与目标成员（含可空枚举及集合元素）是两个不同的枚举类型时，生成器会在编译期执行**严格同内容校验**：
 
 - 仅当两侧枚举的底层整数类型、`[Flags]` 特性标记、成员数量以及每个成员的**名称和常量值**完全相同时，自动生成强转映射代码。
-- 若枚举定义存在任何差异，编译器会报告 `MAP0059` 错误，要求对齐枚举定义或显式配置转换器。
+- 若枚举定义存在任何差异，编译器会报告 `HKWMAP0059` 错误，要求对齐枚举定义或显式配置转换器。
 
 ## IQueryable 表达式树投影
 
@@ -506,7 +506,7 @@ public sealed class OrderEntity
 IQueryable<OrderSummaryDto> dtoQuery = dbContext.Orders.ProjectTo();
 ```
 
-投影表达式树支持重命名、点分 `SourcePath`、`SourceIsDefault`/`SourceIsNotDefault` 条件、`MapPropertyType.Nested` 嵌套对象初始化展开、同内容异构枚举以及 `List<T>`/数组/`HashSet<T>`/`IEnumerable<T>` 子集合 `.Select(...)` 投影。若映射包含自定义运行时转换器、配置生命周期动作、`ICloneable` 或字典等无法翻译为表达式树的特性，编译期将报告 `MAP0061` 错误。
+投影表达式树支持重命名、点分 `SourcePath`、`SourceIsDefault`/`SourceIsNotDefault` 条件、`MapPropertyType.Nested` 嵌套对象初始化展开、同内容异构枚举以及 `List<T>`/数组/`HashSet<T>`/`IEnumerable<T>` 子集合 `.Select(...)` 投影。若映射包含自定义运行时转换器、配置生命周期动作、`ICloneable` 或字典等无法翻译为表达式树的特性，编译期将报告 `HKWMAP0061` 错误。
 
 ## 映射生命周期配置
 
@@ -575,7 +575,7 @@ public sealed class OrderMapperConfig : MapperConfigBase<Order, OrderDto>
 
 ```bash
 dotnet restore HKW.Mapper.sln
-dotnet build HKW.Mapper.sln --configuration Release
+dotnet build HKW.Mapper.sln
 dotnet test HKW.Mapper.sln
 ```
 

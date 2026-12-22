@@ -391,7 +391,7 @@ public sealed class IMapConverterTestBoxingTarget
     public IMapConverterTestMode Mode { get; set; }
 }
 
-#pragma warning disable MAP0027
+#pragma warning disable HKWMAP0027
 public class IMapConverterTestConfiguredBase
 {
     [MapProperty(
@@ -460,4 +460,4 @@ public sealed class IMapConverterTestConfig
             }
         );
 }
-#pragma warning restore MAP0027
+#pragma warning restore HKWMAP0027

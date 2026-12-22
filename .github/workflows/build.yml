@@ -5,7 +5,7 @@ on:
       - main
       - master
     tags:
-      - 'v*'   # 例如推送 v0.4.0 时触发
+      - 'v*'   # 例如推送 v1.0.0 时触发
   pull_request:
 
 permissions:
@@ -13,11 +13,7 @@ permissions:
 
 jobs:
   build-and-test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 

@@ -4,502 +4,502 @@ namespace HKW.Mapper;
 
 internal static class Descriptors
 {
-    private const string _category = "HKWMapper";
+    private const string Category = "HKW.Mapper";
 
     public static readonly DiagnosticDescriptor DuplicateMapMethodName = new(
-        id: "MAP0001",
-        title: "Duplicate map method name",
-        messageFormat: "Map method name '{0}' is already in use. Set a different target name on the attribute.",
-        category: _category,
+        "HKWMAP0001",
+        "Duplicate map method name",
+        "Map method name '{0}' is already in use. Set a different target name on the attribute.",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor DuplicateMapTargetMember = new(
-        id: "MAP0002",
-        title: "Multiple source members map to the same target member",
-        messageFormat: "Source members '{0}' and '{1}' both map to target member '{2}'. Set a different target member name.",
-        category: _category,
+        "HKWMAP0002",
+        "Multiple source members map to the same target member",
+        "Source members '{0}' and '{1}' both map to target member '{2}'. Set a different target member name.",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
 
     public static readonly DiagnosticDescriptor InvalidMapConfigType = new(
-        id: "MAP0003",
-        title: "Invalid map config type",
-        messageFormat: "Map config '{0}' must inherit from MapperConfigBase<TSource, TTarget>",
-        category: _category,
+        "HKWMAP0003",
+        "Invalid map config type",
+        "Map config '{0}' must inherit from MapperConfigBase<TSource, TTarget>",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor TargetMemberDoesNotExist = new(
-        id: "MAP0004",
-        title: "Target member does not exist",
-        messageFormat: "Target member '{0}' does not exist. Specify a valid member name or ignore the source member.",
-        category: _category,
+        "HKWMAP0004",
+        "Target member does not exist",
+        "Target member '{0}' does not exist. Specify a valid member name or ignore the source member.",
+        Category,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true
+        true
     );
 
     public static readonly DiagnosticDescriptor TargetMemberTypeIncompatible = new(
-        id: "MAP0005",
-        title: "Target member type is incompatible",
-        messageFormat: "Target member '{0}' has an incompatible type. Ignore the member or configure a converter.",
-        category: _category,
+        "HKWMAP0005",
+        "Target member type is incompatible",
+        "Target member '{0}' has an incompatible type. Ignore the member or configure a converter.",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
 
     public static readonly DiagnosticDescriptor TargetMemberIsStatic = new(
-        id: "MAP0006",
-        title: "Target member is static",
-        messageFormat: "Target member '{0}' is static. Ignore it or map to an instance member.",
-        category: _category,
+        "HKWMAP0006",
+        "Target member is static",
+        "Target member '{0}' is static. Ignore it or map to an instance member.",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor TargetMemberAccessorInaccessible = new(
-        id: "MAP0007",
-        title: "Target member accessor is inaccessible",
-        messageFormat: "Target member '{0}' has an inaccessible {1}. Ignore the member or change its accessibility.",
-        category: _category,
+        "HKWMAP0007",
+        "Target member accessor is inaccessible",
+        "Target member '{0}' has an inaccessible {1}. Ignore the member or change its accessibility.",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
 
     public static readonly DiagnosticDescriptor SourceMemberIsReferenceType = new(
-        id: "MAP0008",
-        title: "Source member is a reference type",
-        messageFormat: "Source member '{0}' is a reference type. Ignore it or set MapType to MapPropertyType.Reference.",
-        category: _category,
+        "HKWMAP0008",
+        "Source member is a reference type",
+        "Source member '{0}' is a reference type. Ignore it or set MapType to MapPropertyType.Reference.",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor ConverterDoesNotImplementIMapConverter = new(
-        id: "MAP0009",
-        title: "Converter does not implement IMapConverter",
-        messageFormat: "Converter '{0}' must implement IMapConverter<TSourceValue, TTargetValue>",
-        category: _category,
+        "HKWMAP0009",
+        "Converter does not implement IMapConverter",
+        "Converter '{0}' must implement IMapConverter<TSourceValue, TTargetValue>",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor ConverterGenericTypeMismatch = new(
-        id: "MAP0010",
-        title: "Converter generic arguments are incompatible",
-        messageFormat: "Converter types '<{0}, {1}>' are incompatible with mapping types '<{2}, {3}>'",
-        category: _category,
+        "HKWMAP0010",
+        "Converter generic arguments are incompatible",
+        "Converter types '<{0}, {1}>' are incompatible with mapping types '<{2}, {3}>'",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
 
     public static readonly DiagnosticDescriptor InvalidMapConfigConverterMemberName = new(
-        id: "MAP0011",
-        title: "Map config converter member name is invalid",
-        messageFormat: "The map config converter source member name must be a non-empty string",
-        category: _category,
+        "HKWMAP0011",
+        "Map config converter member name is invalid",
+        "The map config converter source member name must be a non-empty string",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor InvalidMapConfigActionMemberName = new(
-        id: "MAP0012",
-        title: "Map config action member name is invalid",
-        messageFormat: "The map config action member name must be a non-empty string for this action mode",
-        category: _category,
+        "HKWMAP0012",
+        "Map config action member name is invalid",
+        "The map config action member name must be a non-empty string for this action mode",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor DuplicateMapConfigActionForMember = new(
-        id: "MAP0013",
-        title: "Duplicate map config action for member",
-        messageFormat: "Only one map config action can be assigned to a member for each action mode",
-        category: _category,
+        "HKWMAP0013",
+        "Duplicate map config action for member",
+        "Only one map config action can be assigned to a member for each action mode",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MapConfigActionCannotHaveParameters = new(
-        id: "MAP0014",
-        title: "Map config action method cannot have parameters",
-        messageFormat: "A map config action method cannot declare parameters",
-        category: _category,
+        "HKWMAP0014",
+        "Map config action method cannot have parameters",
+        "A map config action method cannot declare parameters",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MapConfigActionMethodInaccessible = new(
-        id: "MAP0015",
-        title: "Map config action method is inaccessible",
-        messageFormat: "A map config action method must be internal or public",
-        category: _category,
+        "HKWMAP0015",
+        "Map config action method is inaccessible",
+        "A map config action method must be internal or public",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MemberMappingTargetNotFound = new(
-        id: "MAP0016",
-        title: "Member mapping target not found",
-        messageFormat: "Member mapping target '{0}' does not match any MapTarget",
-        category: _category,
+        "HKWMAP0016",
+        "Member mapping target not found",
+        "Member mapping target '{0}' does not match any MapTarget",
+        Category,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MemberMappingTargetAmbiguous = new(
-        id: "MAP0017",
-        title: "Member mapping target is ambiguous",
-        messageFormat: "The mapping attribute on member '{0}' matches more than one MapTarget",
-        category: _category,
+        "HKWMAP0017",
+        "Member mapping target is ambiguous",
+        "The mapping attribute on member '{0}' matches more than one MapTarget",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
 
     public static readonly DiagnosticDescriptor MapConfigGenericTypeMismatch = new(
-        id: "MAP0018",
-        title: "Map config generic arguments are incompatible",
-        messageFormat: "Map config types '<{0}, {1}>' are incompatible with MapTarget types '<{2}, {3}>'",
-        category: _category,
+        "HKWMAP0018",
+        "Map config generic arguments are incompatible",
+        "Map config types '<{0}, {1}>' are incompatible with MapTarget types '<{2}, {3}>'",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
 
     public static readonly DiagnosticDescriptor ConverterDoesNotImplementIMapCompositeConverter =
         new(
-            id: "MAP0019",
-            title: "Converter does not implement IMapCompositeConverter",
-            messageFormat: "Converter '{0}' must implement IMapCompositeConverter<TSourceValue, TTargetValues>",
-            category: _category,
+            "HKWMAP0019",
+            "Converter does not implement IMapCompositeConverter",
+            "Converter '{0}' must implement IMapCompositeConverter<TSourceValue, TTargetValues>",
+            Category,
             DiagnosticSeverity.Error,
-            isEnabledByDefault: true
+            true
         );
     public static readonly DiagnosticDescriptor CompositeConverterRequiresTuple = new(
-        id: "MAP0020",
-        title: "Composite converter requires a tuple",
-        messageFormat: "Composite converter '{0}' must use a ValueTuple as its target values type",
-        category: _category,
+        "HKWMAP0020",
+        "Composite converter requires a tuple",
+        "Composite converter '{0}' must use a ValueTuple as its target values type",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor CompositeTargetMemberCountMismatch = new(
-        id: "MAP0021",
-        title: "Composite target member count mismatch",
-        messageFormat: "Composite mapping declares {0} target members, but the converter tuple contains {1} elements",
-        category: _category,
+        "HKWMAP0021",
+        "Composite target member count mismatch",
+        "Composite mapping declares {0} target members, but the converter tuple contains {1} elements",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor CompositeTargetMemberTypeMismatch = new(
-        id: "MAP0022",
-        title: "Composite target member type mismatch",
-        messageFormat: "Target member '{0}' has type '{1}', but tuple element {2} has type '{3}'",
-        category: _category,
+        "HKWMAP0022",
+        "Composite target member type mismatch",
+        "Target member '{0}' has type '{1}', but tuple element {2} has type '{3}'",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor InvalidCompositeTargetMemberNames = new(
-        id: "MAP0023",
-        title: "Composite target member names are invalid",
-        messageFormat: "Composite target members must contain at least two unique, non-empty names",
-        category: _category,
+        "HKWMAP0023",
+        "Composite target member names are invalid",
+        "Composite target members must contain at least two unique, non-empty names",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor CompositeSourceTypeMismatch = new(
-        id: "MAP0024",
-        title: "Composite converter source type mismatch",
-        messageFormat: "Composite converter source type '{0}' cannot be applied to source member type '{1}'",
-        category: _category,
+        "HKWMAP0024",
+        "Composite converter source type mismatch",
+        "Composite converter source type '{0}' cannot be applied to source member type '{1}'",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor InvalidMapConfigCompositeMemberNames = new(
-        id: "MAP0025",
-        title: "Map config composite member names are invalid",
-        messageFormat: "A map config composite converter requires one source member and at least two unique target members",
-        category: _category,
+        "HKWMAP0025",
+        "Map config composite member names are invalid",
+        "A map config composite converter requires one source member and at least two unique target members",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MapConfigCompositeInitializerCannotBeAnalyzed = new(
-        id: "MAP0026",
-        title: "Map config composite initializer cannot be analyzed",
-        messageFormat: "A map config composite converter must use an inline object initializer with an inline target member array",
-        category: _category,
+        "HKWMAP0026",
+        "Map config composite initializer cannot be analyzed",
+        "A map config composite converter must use an inline object initializer with an inline target member array",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MapConfigConverterOverridesAttribute = new(
-        id: "MAP0027",
-        title: "Map config converter overrides mapping attribute",
-        messageFormat: "Only the map config converter is used; remove the redundant mapping attribute",
-        category: _category,
+        "HKWMAP0027",
+        "Map config converter overrides mapping attribute",
+        "Only the map config converter is used; remove the redundant mapping attribute",
+        Category,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MapIgnoreOverridesMappingAttributes = new(
-        id: "MAP0028",
-        title: "Ignore configuration overrides mapping configuration",
-        messageFormat: "Only the ignore configuration is used for source member '{0}' in mapping target '{1}'; remove the redundant mapping configuration",
-        category: _category,
+        "HKWMAP0028",
+        "Ignore configuration overrides mapping configuration",
+        "Only the ignore configuration is used for source member '{0}' in mapping target '{1}'; remove the redundant mapping configuration",
+        Category,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor CompositeMappingOverridesRegularMapping = new(
-        id: "MAP0029",
-        title: "Composite mapping attribute overrides regular mapping attribute",
-        messageFormat: "Only the composite mapping attribute is used for this mapping target; remove the regular mapping attribute for the same target",
-        category: _category,
+        "HKWMAP0029",
+        "Composite mapping attribute overrides regular mapping attribute",
+        "Only the composite mapping attribute is used for this mapping target; remove the regular mapping attribute for the same target",
+        Category,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor SourceMemberAccessorInaccessible = new(
-        id: "MAP0030",
-        title: "Source member accessor is inaccessible",
-        messageFormat: "Source member '{0}' has an inaccessible {1}. Ignore the member or change its accessibility.",
-        category: _category,
+        "HKWMAP0030",
+        "Source member accessor is inaccessible",
+        "Source member '{0}' has an inaccessible {1}. Ignore the member or change its accessibility.",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor FieldIsReadOnly = new(
-        id: "MAP0031",
-        title: "Field is read-only",
-        messageFormat: "Field '{0}' cannot be written when mapping {1}",
-        category: _category,
+        "HKWMAP0031",
+        "Field is read-only",
+        "Field '{0}' cannot be written when mapping {1}",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor TargetPathValueTypeNotWritable = new(
-        id: "MAP0032",
-        title: "Target path value type is not writable",
-        messageFormat: "Target path member '{0}' is a value type property and does not provide a writable variable for nested member '{1}'",
-        category: _category,
+        "HKWMAP0032",
+        "Target path value type is not writable",
+        "Target path member '{0}' is a value type property and does not provide a writable variable for nested member '{1}'",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor SourcePathMemberDoesNotExist = new(
-        id: "MAP0033",
-        title: "Source path member does not exist",
-        messageFormat: "Source path member '{0}' does not exist. Check SourcePath.",
-        category: _category,
+        "HKWMAP0033",
+        "Source path member does not exist",
+        "Source path member '{0}' does not exist. Check SourcePath.",
+        Category,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor SourcePathMemberIsStatic = new(
-        id: "MAP0034",
-        title: "Source path member is static",
-        messageFormat: "Source path member '{0}' is static. Check SourcePath.",
-        category: _category,
+        "HKWMAP0034",
+        "Source path member is static",
+        "Source path member '{0}' is static. Check SourcePath.",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor SourcePathValueTypeNotWritable = new(
-        id: "MAP0035",
-        title: "Source path value type is not writable",
-        messageFormat: "Source path member '{0}' is a value type property and does not provide a writable variable for nested member '{1}'",
-        category: _category,
+        "HKWMAP0035",
+        "Source path value type is not writable",
+        "Source path member '{0}' is a value type property and does not provide a writable variable for nested member '{1}'",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MemberDirectionConflictsWithMapTarget = new(
-        id: "MAP0036",
-        title: "Member mapping direction conflicts with MapTarget",
-        messageFormat: "Member mapping direction '{0}' has no overlap with MapTarget direction '{1}'; this member mapping is skipped",
-        category: _category,
+        "HKWMAP0036",
+        "Member mapping direction conflicts with MapTarget",
+        "Member mapping direction '{0}' has no overlap with MapTarget direction '{1}'; this member mapping is skipped",
+        Category,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MapConstructorTargetNotFound = new(
-        id: "MAP0037",
-        title: "Map constructor target not found",
-        messageFormat: "Map constructor target '{0}' does not match any MapTarget on this source type",
-        category: _category,
+        "HKWMAP0037",
+        "Map constructor target not found",
+        "Map constructor target '{0}' does not match any MapTarget on this source type",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MapConstructorNotFound = new(
-        id: "MAP0038",
-        title: "Map constructor not found",
-        messageFormat: "Target type '{0}' does not contain a constructor with parameter types ({1})",
-        category: _category,
+        "HKWMAP0038",
+        "Map constructor not found",
+        "Target type '{0}' does not contain a constructor with parameter types ({1})",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MapConstructorInaccessible = new(
-        id: "MAP0039",
-        title: "Map constructor is inaccessible",
-        messageFormat: "The selected constructor on target type '{0}' is not accessible from generated mapping code",
-        category: _category,
+        "HKWMAP0039",
+        "Map constructor is inaccessible",
+        "The selected constructor on target type '{0}' is not accessible from generated mapping code",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor DuplicateMapConstructor = new(
-        id: "MAP0040",
-        title: "Duplicate map constructor",
-        messageFormat: "The constructor ({0}) is selected more than once for map target '{1}'",
-        category: _category,
+        "HKWMAP0040",
+        "Duplicate map constructor",
+        "The constructor ({0}) is selected more than once for map target '{1}'",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor ReadOnlyStructCannotMapFrom = new(
-        id: "MAP0041",
-        title: "Readonly struct cannot map from a target",
-        messageFormat: "Readonly struct source '{0}' cannot be modified by MapFrom. Use Direction = MapDirections.To.",
-        category: _category,
+        "HKWMAP0041",
+        "Readonly struct cannot map from a target",
+        "Readonly struct source '{0}' cannot be modified by MapFrom. Use Direction = MapDirections.To.",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor RequiredTargetMemberNotInitialized = new(
-        id: "MAP0042",
-        title: "Required target member is not initialized",
-        messageFormat: "Required target member '{0}' is not initialized by this mapping, so the creation overload is not generated",
-        category: _category,
+        "HKWMAP0042",
+        "Required target member is not initialized",
+        "Required target member '{0}' is not initialized by this mapping, so the creation overload is not generated",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor InitTargetMemberCannotBeCreated = new(
-        id: "MAP0043",
-        title: "Init-only target member cannot be initialized",
-        messageFormat: "Init-only target member '{0}' cannot be represented in the generated object initializer",
-        category: _category,
+        "HKWMAP0043",
+        "Init-only target member cannot be initialized",
+        "Init-only target member '{0}' cannot be represented in the generated object initializer",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor NullableCollectionRequiresNullableTarget = new(
-        id: "MAP0044",
-        title: "Nullable collection requires a nullable target",
-        messageFormat: "Nullable source collection member '{0}' cannot map to non-nullable collection target member '{1}'",
-        category: _category,
+        "HKWMAP0044",
+        "Nullable collection requires a nullable target",
+        "Nullable source collection member '{0}' cannot map to non-nullable collection target member '{1}'",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor InitOnlySourceMemberCannotMapFrom = new(
-        id: "MAP0045",
-        title: "Init-only source member cannot map from a target",
-        messageFormat: "Init-only source member '{0}' cannot be modified by MapFrom; only its MapTo direction is generated",
-        category: _category,
+        "HKWMAP0045",
+        "Init-only source member cannot map from a target",
+        "Init-only source member '{0}' cannot be modified by MapFrom; only its MapTo direction is generated",
+        Category,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor ConditionalTargetMemberCannotBeInitialized = new(
-        id: "MAP0046",
-        title: "Conditional target member cannot be initialized",
-        messageFormat: "Target member '{0}' is init-only or required and cannot use a MapTo condition in a generated object initializer; its MapTo mapping is skipped",
-        category: _category,
+        "HKWMAP0046",
+        "Conditional target member cannot be initialized",
+        "Target member '{0}' is init-only or required and cannot use a MapTo condition in a generated object initializer; its MapTo mapping is skipped",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor InvalidMapSourceContainer = new(
-        id: "MAP0047",
-        title: "Invalid MapSource container",
-        messageFormat: "MapSource must be declared on a top-level, non-generic static partial class",
-        category: _category,
+        "HKWMAP0047",
+        "Invalid MapSource container",
+        "MapSource must be declared on a top-level, non-generic static partial class",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor DuplicateMapSourceTargetName = new(
-        id: "MAP0048",
-        title: "Duplicate MapSource target name",
-        messageFormat: "MapSource target name '{0}' is already declared for source type '{1}'. Remove the duplicate declaration or use a different target name.",
-        category: _category,
+        "HKWMAP0048",
+        "Duplicate MapSource target name",
+        "MapSource target name '{0}' is already declared for source type '{1}'. Remove the duplicate declaration or use a different target name.",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor IgnoredSourceMemberNotFound = new(
-        id: "MAP0049",
-        title: "Ignored source member is not available",
-        messageFormat: "Ignored source {0} '{1}' is not available in mapping target '{2}'. Check the member name and mapping scope.",
-        category: _category,
+        "HKWMAP0049",
+        "Ignored source member is not available",
+        "Ignored source {0} '{1}' is not available in mapping target '{2}'. Check the member name and mapping scope.",
+        Category,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MapConfigIgnoreInitializerCannotBeAnalyzed = new(
-        id: "MAP0050",
-        title: "Map config ignore initializer cannot be analyzed",
-        messageFormat: "Map config member '{0}' must use a statically analyzable inline string array initializer",
-        category: _category,
+        "HKWMAP0050",
+        "Map config ignore initializer cannot be analyzed",
+        "Map config member '{0}' must use a statically analyzable inline string array initializer",
+        Category,
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor InvalidMapSourceConstructorContainer = new(
-        id: "MAP0051",
-        title: "Invalid MapSource constructor container",
-        messageFormat: "MapSourceConstructor must be declared on a top-level, non-generic static partial class that declares MapSource",
-        category: _category,
+        "HKWMAP0051",
+        "Invalid MapSource constructor container",
+        "MapSourceConstructor must be declared on a top-level, non-generic static partial class that declares MapSource",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MapSourceConstructorSourceNotFound = new(
-        id: "MAP0052",
-        title: "MapSource constructor source not found",
-        messageFormat: "MapSourceConstructor source type '{0}' does not match any MapSource on this container",
-        category: _category,
+        "HKWMAP0052",
+        "MapSource constructor source not found",
+        "MapSourceConstructor source type '{0}' does not match any MapSource on this container",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MapSourceConstructorTargetNotFound = new(
-        id: "MAP0053",
-        title: "MapSource constructor target not found",
-        messageFormat: "MapSourceConstructor target '{0}' does not match any MapSource for source type '{1}' on this container",
-        category: _category,
+        "HKWMAP0053",
+        "MapSource constructor target not found",
+        "MapSourceConstructor target '{0}' does not match any MapSource for source type '{1}' on this container",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor DuplicateMapConfigConverter = new(
-        id: "MAP0054",
-        title: "Duplicate map config converter for source member",
-        messageFormat: "Map config '{0}' declares multiple converters for source member '{1}'",
-        category: _category,
+        "HKWMAP0054",
+        "Duplicate map config converter for source member",
+        "Map config '{0}' declares multiple converters for source member '{1}'",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor ConverterNotInstantiable = new(
-        id: "MAP0055",
-        title: "Converter is not instantiable",
-        messageFormat: "Converter '{0}' must be an accessible non-abstract type with an accessible parameterless constructor",
-        category: _category,
+        "HKWMAP0055",
+        "Converter is not instantiable",
+        "Converter '{0}' must be an accessible non-abstract type with an accessible parameterless constructor",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MapConfigNotInstantiable = new(
-        id: "MAP0056",
-        title: "Map config is not instantiable",
-        messageFormat: "Map config '{0}' must be an accessible non-abstract class with an accessible constructor accepting ({1}, {2})",
-        category: _category,
+        "HKWMAP0056",
+        "Map config is not instantiable",
+        "Map config '{0}' must be an accessible non-abstract class with an accessible constructor accepting ({1}, {2})",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor GenericMapTargetNotSupported = new(
-        id: "MAP0057",
-        title: "Generic MapTarget source type is not supported",
-        messageFormat: "Generic type '{0}' cannot use MapTargetAttribute. Use MapSourceAttribute with a closed constructed type instead.",
-        category: _category,
+        "HKWMAP0057",
+        "Generic MapTarget source type is not supported",
+        "Generic type '{0}' cannot use MapTargetAttribute. Use MapSourceAttribute with a closed constructed type instead.",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor MappedSourceTypeInaccessible = new(
-        id: "MAP0058",
-        title: "Mapped source type is inaccessible",
-        messageFormat: "Source type '{0}' is not accessible from generated mapping code",
-        category: _category,
+        "HKWMAP0058",
+        "Mapped source type is inaccessible",
+        "Source type '{0}' is not accessible from generated mapping code",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor EnumDefinitionMismatch = new(
-        id: "MAP0059",
-        title: "Enum definition mismatch",
-        messageFormat: "Enum type '{0}' and target enum type '{1}' do not have identical definitions. Align their underlying types, [Flags] attributes, member names, and values, or configure a converter.",
-        category: _category,
+        "HKWMAP0059",
+        "Enum definition mismatch",
+        "Enum type '{0}' and target enum type '{1}' do not have identical definitions. Align their underlying types, [Flags] attributes, member names, and values, or configure a converter.",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor NestedMappingNotFoundOrIncompatible = new(
-        id: "MAP0060",
-        title: "Nested object mapping is unavailable or incompatible",
-        messageFormat: "Nested mapping for member '{0}' from '{1}' to '{2}' cannot be generated: {3}",
-        category: _category,
+        "HKWMAP0060",
+        "Nested object mapping is unavailable or incompatible",
+        "Nested mapping for member '{0}' from '{1}' to '{2}' cannot be generated: {3}",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
     public static readonly DiagnosticDescriptor ProjectionFeatureNotSupported = new(
-        id: "MAP0061",
-        title: "Mapping feature is not supported in expression projection",
-        messageFormat: "Expression projection for target '{0}' cannot be generated: {1}",
-        category: _category,
+        "HKWMAP0061",
+        "Mapping feature is not supported in expression projection",
+        "Expression projection for target '{0}' cannot be generated: {1}",
+        Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
+        true
     );
 }

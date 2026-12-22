@@ -458,7 +458,7 @@ public partial class Generator : IIncrementalGenerator
             );
         }
 
-        // 记录跨容器声明: 对同一 SourceType + TargetName, 按容器全名字典序最早者优先, 其余容器报 MAP0048
+        // 记录跨容器声明: 对同一 SourceType + TargetName, 按容器全名字典序最早者优先, 其余容器报 HKWMAP0048
         var otherContainerDeclared = new Dictionary<string, HashSet<string>>(
             StringComparer.Ordinal
         );
@@ -501,7 +501,7 @@ public partial class Generator : IIncrementalGenerator
                 continue;
             }
 
-            // 先收集源类型自身 [MapTarget] 以及其他容器中已声明的目标名, 用于检测 MAP0048 同名冲突
+            // 先收集源类型自身 [MapTarget] 以及其他容器中已声明的目标名, 用于检测 HKWMAP0048 同名冲突
             var declaredNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (
                 var attr in GetMatchingAttributes(
