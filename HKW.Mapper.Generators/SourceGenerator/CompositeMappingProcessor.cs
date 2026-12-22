@@ -28,7 +28,8 @@ internal sealed class CompositeMappingProcessor
     internal bool TryUseConfigCompositeMemberConverter(
         MapTargetInfo mapTarget,
         MapMemberInfo propertySymbol,
-        AttributeInfo? attributeInfo
+        AttributeInfo? attributeInfo,
+        AttributeData? attributeData
     )
     {
         if (
@@ -37,26 +38,87 @@ internal sealed class CompositeMappingProcessor
         )
             return false;
 
+        if (_context.ClassInfo.IsSymbolAccessible(data.Property) is false)
+        {
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.MapConfigActionMethodInaccessible,
+                data.Property.GetSafeLocation(mapTarget.MapTargetLocation)
+            );
+            return true;
+        }
+
+        var direction = _actions.GetEffectiveDirection(
+            mapTarget,
+            attributeInfo,
+            attributeData,
+            "Direction"
+        );
+        if (direction == 0)
+            return true;
+
+        var sourceProperty = propertySymbol;
+        if (attributeInfo?.TryGetParam<string>("SourcePath", out var sourcePath) is true)
+        {
+            sourceProperty = _resolver.ResolveSourcePath(
+                mapTarget,
+                propertySymbol,
+                sourcePath,
+                direction
+            );
+            if (sourceProperty is null)
+                return true;
+        }
+
         var converterType = (INamedTypeSymbol)data.Property.Type;
-        var converterSourceType = converterType.TypeArguments[0];
+        var isTypedArgs = converterType.TypeArguments.Length == 4;
         var location = data.Property.GetSafeLocation(mapTarget.MapTargetLocation);
+        if (isTypedArgs)
+        {
+            if (
+                _converters.AreConverterTypesCompatible(
+                    converterType.TypeArguments[0],
+                    mapTarget.SourceType
+                )
+                    is false
+                || _converters.AreConverterTypesCompatible(
+                    converterType.TypeArguments[1],
+                    mapTarget.TargetType
+                )
+                    is false
+            )
+            {
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.ConverterGenericTypeMismatch,
+                    location,
+                    converterType.TypeArguments[0].GetName(),
+                    converterType.TypeArguments[1].GetName(),
+                    mapTarget.SourceType.GetName(),
+                    mapTarget.TargetType.GetName()
+                );
+                return true;
+            }
+        }
+
+        var converterSourceType = isTypedArgs
+            ? converterType.TypeArguments[2]
+            : converterType.TypeArguments[0];
+        var rawTupleArg = isTypedArgs
+            ? converterType.TypeArguments[3]
+            : converterType.TypeArguments[1];
         if (
-            _converters.AreConverterTypesCompatible(converterSourceType, propertySymbol.Type)
+            _converters.AreConverterTypesCompatible(converterSourceType, sourceProperty.Type)
             is false
         )
         {
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.CompositeSourceTypeMismatch,
                 location,
-                converterType.TypeArguments[0].GetName(),
-                propertySymbol.Type.GetName()
+                converterSourceType.GetName(),
+                sourceProperty.Type.GetName()
             );
             return true;
         }
-        if (
-            converterType.TypeArguments[1] is not INamedTypeSymbol tupleType
-            || tupleType.IsTupleType is false
-        )
+        if (rawTupleArg is not INamedTypeSymbol tupleType || tupleType.IsTupleType is false)
         {
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.CompositeConverterRequiresTuple,
@@ -66,17 +128,21 @@ internal sealed class CompositeMappingProcessor
             return true;
         }
 
+        var receiver = data.Property.IsStatic
+            ? data.Property.ContainingType.GetGlobalFullName(includeNullability: false)
+            : MapConfigInfo.ConfigName;
         GenerateCompositeMapping(
             mapTarget,
-            propertySymbol,
+            sourceProperty,
             propertySymbol,
             converterSourceType,
             data.TargetNames,
             tupleType,
-            $"{MapConfigInfo.ConfigName}.{data.Property.Name}",
+            $"{receiver}.{data.Property.Name.EscapeIdentifier()}",
             location,
-            mapTarget.Direction,
-            attributeInfo
+            direction,
+            attributeInfo,
+            isTypedArgs ? (converterType.TypeArguments[0], converterType.TypeArguments[1]) : null
         );
         return true;
     }
@@ -91,7 +157,8 @@ internal sealed class CompositeMappingProcessor
         string converterExpression,
         Location location,
         MapDirections direction,
-        AttributeInfo? attributeInfo
+        AttributeInfo? attributeInfo,
+        (ITypeSymbol SourceHostType, ITypeSymbol TargetHostType)? typedHostTypes = null
     )
     {
         var tupleElements = tupleType.TupleElements;
@@ -184,8 +251,29 @@ internal sealed class CompositeMappingProcessor
         var targetPropertyNamesField = _context.ClassInfo.AddCompositeTargetNamesField(
             targetProperties.Select(x => x.Name).ToArray()
         );
-        var convertArgs =
-            $"new global::HKW.Mapper.MapCompositeConvertArgs({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName}, \"{propertySymbol.LogicalPath}\", {targetPropertyNamesField})";
+        string convertArgs;
+        if (typedHostTypes.HasValue)
+        {
+            var srcHostName = typedHostTypes.Value.SourceHostType.GetGlobalFullName();
+            var dstHostName = typedHostTypes.Value.TargetHostType.GetGlobalFullName();
+            var srcHostExpr = _converters.ConvertExpression(
+                MapTargetInfo.SourceParamName,
+                mapTarget.SourceType,
+                typedHostTypes.Value.SourceHostType
+            );
+            var dstHostExpr = _converters.ConvertExpression(
+                MapTargetInfo.TargetParamName,
+                mapTarget.TargetType,
+                typedHostTypes.Value.TargetHostType
+            );
+            convertArgs =
+                $"new global::HKW.Mapper.MapCompositeConvertArgs<{srcHostName}, {dstHostName}>({srcHostExpr}, {dstHostExpr}, \"{propertySymbol.LogicalPath}\", {targetPropertyNamesField})";
+        }
+        else
+        {
+            convertArgs =
+                $"new global::HKW.Mapper.MapCompositeConvertArgs({MapTargetInfo.SourceParamName}, {MapTargetInfo.TargetParamName}, \"{propertySymbol.LogicalPath}\", {targetPropertyNamesField})";
+        }
         var needsInnerScope = mapToCondition is MapMemberCondition.None;
         if (needsInnerScope)
             mapTarget.MapToMethod.Contents.Add("{");
@@ -327,11 +415,28 @@ internal sealed class CompositeMappingProcessor
             return;
         }
 
-        var converterInterface = converterType.GetInterface(
+        var typedInterface = FindMatchingTypedCompositeInterface(mapTarget, converterType);
+        var untypedInterface = converterType.GetInterface(
             TypeFullNames.MapCompositeConverterInterface
         );
-        if (converterInterface is null)
+        if (typedInterface is null && untypedInterface is null)
         {
+            var anyTyped = converterType.GetInterface(
+                TypeFullNames.MapTypedCompositeConverterInterface
+            );
+            if (anyTyped is not null)
+            {
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.ConverterGenericTypeMismatch,
+                    location,
+                    anyTyped.TypeArguments[0].GetName(),
+                    anyTyped.TypeArguments[1].GetName(),
+                    mapTarget.SourceType.GetName(),
+                    mapTarget.TargetType.GetName()
+                );
+                return;
+            }
+
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.ConverterDoesNotImplementIMapCompositeConverter,
                 location,
@@ -340,7 +445,10 @@ internal sealed class CompositeMappingProcessor
             return;
         }
         if (
-            converterType.HasAccessibleParameterlessConstructor(_context.ClassInfo.Compilation)
+            converterType.HasAccessibleParameterlessConstructorInContext(
+                _context.ClassInfo.Compilation,
+                _context.ClassInfo.OutputContainerSymbol
+            )
             is false
         )
         {
@@ -351,7 +459,13 @@ internal sealed class CompositeMappingProcessor
             );
             return;
         }
-        var converterSourceType = converterInterface.TypeArguments[0];
+        var isTypedArgs = typedInterface is not null;
+        var converterSourceType = isTypedArgs
+            ? typedInterface!.TypeArguments[2]
+            : untypedInterface!.TypeArguments[0];
+        var rawTupleArg = isTypedArgs
+            ? typedInterface!.TypeArguments[3]
+            : untypedInterface!.TypeArguments[1];
         if (
             _converters.AreConverterTypesCompatible(converterSourceType, sourceProperty.Type)
             is false
@@ -360,15 +474,12 @@ internal sealed class CompositeMappingProcessor
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.CompositeSourceTypeMismatch,
                 location,
-                converterInterface.TypeArguments[0].GetName(),
+                converterSourceType.GetName(),
                 sourceProperty.Type.GetName()
             );
             return;
         }
-        if (
-            converterInterface.TypeArguments[1] is not INamedTypeSymbol tupleType
-            || tupleType.IsTupleType is false
-        )
+        if (rawTupleArg is not INamedTypeSymbol tupleType || tupleType.IsTupleType is false)
         {
             _context.ClassInfo.Diagnostics.Report(
                 Descriptors.CompositeConverterRequiresTuple,
@@ -389,7 +500,37 @@ internal sealed class CompositeMappingProcessor
             fieldName,
             location,
             direction,
-            attributeInfo
+            attributeInfo,
+            isTypedArgs
+                ? (typedInterface!.TypeArguments[0], typedInterface!.TypeArguments[1])
+                : null
         );
+    }
+
+    private INamedTypeSymbol? FindMatchingTypedCompositeInterface(
+        MapTargetInfo mapTarget,
+        INamedTypeSymbol converterType
+    )
+    {
+        foreach (var iface in converterType.AllInterfaces)
+        {
+            if (
+                iface.OriginalDefinition.GetGlobalFullName(includeNullability: false)
+                != TypeFullNames.MapTypedCompositeConverterInterface
+            )
+                continue;
+            if (
+                _converters.AreConverterTypesCompatible(
+                    iface.TypeArguments[0],
+                    mapTarget.SourceType
+                )
+                && _converters.AreConverterTypesCompatible(
+                    iface.TypeArguments[1],
+                    mapTarget.TargetType
+                )
+            )
+                return iface;
+        }
+        return null;
     }
 }

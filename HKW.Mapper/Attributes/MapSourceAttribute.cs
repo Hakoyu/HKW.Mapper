@@ -4,13 +4,13 @@ namespace HKW.Mapper;
 
 /// <summary>
 /// 从外部扩展类声明源类型到目标类型的双向映射
-/// <para>特性必须标记在顶级、非泛型的 <see langword="static"/> <see langword="partial"/> 类上，并在此类中生成双向映射扩展方法</para>
+/// <para>特性必须标记在顶级, 非泛型的 <see langword="static"/> <see langword="partial"/> 类上, 并在此类中生成双向映射扩展方法</para>
 /// <para><see langword="TargetName"/> 默认为 <see langword="TargetType.Name"/>
 /// <code><![CDATA[
 /// MapTo(this Source, Target)
 /// MapFrom(this Source, Target)
 /// ]]></code>
-/// 当 <see langword="TargetName"/> 设置为不等于 <see langword="TargetType.Name"/> 的自定义名称时：
+/// 当 <see langword="TargetName"/> 设置为不等于 <see langword="TargetType.Name"/> 的自定义名称时:
 /// <code><![CDATA[
 /// MapTo{TargetName}(this Source, Target)
 /// MapFrom{TargetName}(this Source, Target)
@@ -38,7 +38,7 @@ public sealed class MapSourceAttribute : Attribute
     /// <inheritdoc/>
     /// <param name="SourceType">源类型</param>
     /// <param name="TargetType">目标类型</param>
-    /// <param name="Config">映射设置</param>
+    /// <param name="Config">映射配置</param>
     public MapSourceAttribute(Type SourceType, Type TargetType, Type Config)
     {
         this.SourceType = SourceType;
@@ -62,7 +62,7 @@ public sealed class MapSourceAttribute : Attribute
     public string? TargetName { get; set; }
 
     /// <summary>
-    /// 映射设置, 目标必须继承至 <see cref="MapperConfigBase{TSource, TTarget}"/>
+    /// 映射配置, 目标必须继承自 <see cref="MapperConfigBase{TSource, TTarget}"/>
     /// </summary>
     public Type? Config { get; }
 
@@ -89,6 +89,12 @@ public sealed class MapSourceAttribute : Attribute
     /// </summary>
     [DefaultValue(false)]
     public bool MapParentFields { get; set; }
+
+    /// <summary>
+    /// 是否生成 <see cref="System.Linq.IQueryable{T}"/> 表达式树投影方法与静态投影属性
+    /// </summary>
+    [DefaultValue(false)]
+    public bool GenerateProjection { get; set; }
 
     /// <summary>
     /// 要忽略的源属性名称

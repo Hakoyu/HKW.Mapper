@@ -100,7 +100,11 @@ internal sealed class MappingActionBuilder
             var usesUnavailableCreationContext =
                 expression.IndexOf(MapConfigInfo.ConfigName, StringComparison.Ordinal) >= 0
                 || expression.IndexOf(
-                    "new global::HKW.Mapper.MapConvertArgs(",
+                    "new global::HKW.Mapper.MapConvertArgs",
+                    StringComparison.Ordinal
+                ) >= 0
+                || expression.IndexOf(
+                    "new global::HKW.Mapper.MapCompositeConvertArgs",
                     StringComparison.Ordinal
                 ) >= 0;
             if (targetMember.IsInitOnly && usesUnavailableCreationContext)
@@ -116,6 +120,8 @@ internal sealed class MappingActionBuilder
             if (targetMember.IsInitOnly is false && targetMember.IsRequired)
             {
                 mapTarget.CreationRequiredSettableMembers.Add(targetMember.Name);
+                if (usesUnavailableCreationContext)
+                    mapTarget.ContextDependentRequiredSettableMembers.Add(targetMember.Name);
             }
             return;
         }
@@ -230,6 +236,14 @@ internal sealed class MappingActionBuilder
             || mapTarget.ConfigInfo.MapTo.ReplacePropertyActions.ContainsKey(propertySymbol.Name);
     }
 
+    private static string BuildActionInvocation(IMethodSymbol method)
+    {
+        var receiver = method.IsStatic
+            ? method.ContainingType.GetGlobalFullName(includeNullability: false)
+            : MapConfigInfo.ConfigName;
+        return method.BuildInvocationStatement(receiver);
+    }
+
     internal void TryReplacePropertyAction(
         MapTargetInfo mapTarget,
         MapMemberInfo propertySymbol,
@@ -254,9 +268,7 @@ internal sealed class MappingActionBuilder
                 );
             }
             mapTarget.MapToMethod.Contents.Add($"// Replace {propertySymbol.Name}");
-            mapTarget.MapToMethod.Contents.Add(
-                mapToMethod.BuildInvocationStatement(MapConfigInfo.ConfigName)
-            );
+            mapTarget.MapToMethod.Contents.Add(BuildActionInvocation(mapToMethod));
         }
 
         if (
@@ -274,9 +286,7 @@ internal sealed class MappingActionBuilder
                 );
             }
             mapTarget.MapFromMethod.Contents.Add($"// Replace {propertySymbol.Name}");
-            mapTarget.MapFromMethod.Contents.Add(
-                mapFromMethod.BuildInvocationStatement(MapConfigInfo.ConfigName)
-            );
+            mapTarget.MapFromMethod.Contents.Add(BuildActionInvocation(mapFromMethod));
         }
     }
 
@@ -291,9 +301,7 @@ internal sealed class MappingActionBuilder
             )
         )
         {
-            mapTarget.MapToMethod.Contents.Add(
-                mapToMethod.BuildInvocationStatement(MapConfigInfo.ConfigName)
-            );
+            mapTarget.MapToMethod.Contents.Add(BuildActionInvocation(mapToMethod));
         }
 
         if (
@@ -303,9 +311,7 @@ internal sealed class MappingActionBuilder
             )
         )
         {
-            mapTarget.MapFromMethod.Contents.Add(
-                mapFromMethod.BuildInvocationStatement(MapConfigInfo.ConfigName)
-            );
+            mapTarget.MapFromMethod.Contents.Add(BuildActionInvocation(mapFromMethod));
         }
     }
 
@@ -320,9 +326,7 @@ internal sealed class MappingActionBuilder
             )
         )
         {
-            mapTarget.MapToMethod.Contents.Add(
-                mapToMethod.BuildInvocationStatement(MapConfigInfo.ConfigName)
-            );
+            mapTarget.MapToMethod.Contents.Add(BuildActionInvocation(mapToMethod));
         }
 
         if (
@@ -332,9 +336,7 @@ internal sealed class MappingActionBuilder
             )
         )
         {
-            mapTarget.MapFromMethod.Contents.Add(
-                mapFromMethod.BuildInvocationStatement(MapConfigInfo.ConfigName)
-            );
+            mapTarget.MapFromMethod.Contents.Add(BuildActionInvocation(mapFromMethod));
         }
     }
 
@@ -395,16 +397,12 @@ internal sealed class MappingActionBuilder
             return;
         foreach (var action in mapTarget.ConfigInfo.MapTo.StartActions)
         {
-            mapTarget.MapToMethod.Contents.Add(
-                action.BuildInvocationStatement(MapConfigInfo.ConfigName)
-            );
+            mapTarget.MapToMethod.Contents.Add(BuildActionInvocation(action));
         }
 
         foreach (var action in mapTarget.ConfigInfo.MapFrom.StartActions)
         {
-            mapTarget.MapFromMethod.Contents.Add(
-                action.BuildInvocationStatement(MapConfigInfo.ConfigName)
-            );
+            mapTarget.MapFromMethod.Contents.Add(BuildActionInvocation(action));
         }
     }
 
@@ -414,16 +412,12 @@ internal sealed class MappingActionBuilder
             return;
         foreach (var action in mapTarget.ConfigInfo.MapTo.EndActions)
         {
-            mapTarget.MapToMethod.Contents.Add(
-                action.BuildInvocationStatement(MapConfigInfo.ConfigName)
-            );
+            mapTarget.MapToMethod.Contents.Add(BuildActionInvocation(action));
         }
 
         foreach (var action in mapTarget.ConfigInfo.MapFrom.EndActions)
         {
-            mapTarget.MapFromMethod.Contents.Add(
-                action.BuildInvocationStatement(MapConfigInfo.ConfigName)
-            );
+            mapTarget.MapFromMethod.Contents.Add(BuildActionInvocation(action));
         }
     }
 }

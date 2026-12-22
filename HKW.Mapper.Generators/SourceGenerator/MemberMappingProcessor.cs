@@ -129,7 +129,8 @@ internal sealed class MemberMappingProcessor
                 propertySymbol,
                 targetCompositeAttributes.Length == 1
                     ? new AttributeInfo(targetCompositeAttributes[0])
-                    : null
+                    : null,
+                targetCompositeAttributes.Length == 1 ? targetCompositeAttributes[0] : null
             )
         )
         {
@@ -175,11 +176,14 @@ internal sealed class MemberMappingProcessor
         var attributeInfo = attributeData is null ? null : new AttributeInfo(attributeData);
 
         var targetMemberParameter = isField ? "FieldName" : "PropertyName";
-        if (
-            attributeInfo?.TryGetParam<string>(targetMemberParameter, out var targetPropertyName)
-            is not true
-        )
-            targetPropertyName = propertySymbol.Name;
+        string? configuredTargetName = null;
+        var hasExplicitAttributeTargetName =
+            attributeInfo?.TryGetParam<string>(targetMemberParameter, out configuredTargetName)
+                is true
+            && string.IsNullOrWhiteSpace(configuredTargetName) is false;
+        var targetPropertyName = hasExplicitAttributeTargetName
+            ? configuredTargetName!
+            : propertySymbol.Name;
         var hasConfigConverter = false;
         if (
             mapTarget.ConfigInfo?.Converters.TryGetValue(propertySymbol.Name, out var configData)
@@ -190,17 +194,17 @@ internal sealed class MemberMappingProcessor
             hasConfigConverter = true;
         }
 
-        var direction = hasConfigConverter
-            ? mapTarget.Direction
-            : _actions.GetEffectiveDirection(mapTarget, attributeInfo, attributeData, "Direction");
+        var direction = _actions.GetEffectiveDirection(
+            mapTarget,
+            attributeInfo,
+            attributeData,
+            "Direction"
+        );
         if (direction == 0)
             return;
 
         var sourceProperty = propertySymbol;
-        if (
-            hasConfigConverter is false
-            && attributeInfo?.TryGetParam<string>("SourcePath", out var sourcePath) is true
-        )
+        if (attributeInfo?.TryGetParam<string>("SourcePath", out var sourcePath) is true)
         {
             sourceProperty = _resolver.ResolveSourcePath(
                 mapTarget,
@@ -218,23 +222,26 @@ internal sealed class MemberMappingProcessor
             )
                 is true
             && attributeConverterType is not null;
+        var hasAttributeMapType =
+            attributeInfo?.TryGetParam<MapPropertyType>("MapType", out var configuredMapType)
+                is true
+            && configuredMapType != MapPropertyType.None;
 
         var targetProperty = _resolver.GetTargetProperty(
             mapTarget,
             sourceProperty,
-            targetPropertyName,
+            targetPropertyName!,
             direction,
             allowPath: true
         );
         if (targetProperty is null)
             return;
 
-        var mapToCondition = hasConfigConverter
-            ? MapMemberCondition.None
-            : MemberConditionBuilder.GetCondition(attributeInfo, "MapToCondition");
-        var mapFromCondition = hasConfigConverter
-            ? MapMemberCondition.None
-            : MemberConditionBuilder.GetCondition(attributeInfo, "MapFromCondition");
+        var mapToCondition = MemberConditionBuilder.GetCondition(attributeInfo, "MapToCondition");
+        var mapFromCondition = MemberConditionBuilder.GetCondition(
+            attributeInfo,
+            "MapFromCondition"
+        );
         if (
             mapToCondition is not MapMemberCondition.None
             && direction.HasFlag(MapDirections.To)
@@ -270,17 +277,18 @@ internal sealed class MemberMappingProcessor
         _actions.AddBeforePropertyAction(mapTarget, propertySymbol);
         var mapToBodyStart = mapTarget.MapToMethod.Contents.Count;
         var mapFromBodyStart = mapTarget.MapFromMethod.Contents.Count;
-        if (_converters.TryUseConfigMemberConverter(mapTarget, sourceProperty, targetProperty))
+        if (
+            _converters.TryUseConfigMemberConverter(
+                mapTarget,
+                propertySymbol,
+                sourceProperty,
+                targetProperty
+            )
+        )
         {
             if (
                 attributeData is not null
-                && (
-                    hasAttributeConverter
-                    || MemberConditionBuilder.GetCondition(attributeInfo, "MapToCondition")
-                        is not MapMemberCondition.None
-                    || MemberConditionBuilder.GetCondition(attributeInfo, "MapFromCondition")
-                        is not MapMemberCondition.None
-                )
+                && (hasAttributeConverter || hasExplicitAttributeTargetName || hasAttributeMapType)
             )
                 _actions.ReportConfigConverterOverridesAttribute(
                     attributeData,
@@ -366,13 +374,58 @@ internal sealed class MemberMappingProcessor
             return;
         }
 
+        if (mapType is MapPropertyType.Nested)
+        {
+            MapExplicitNestedProperty(mapTarget, propertySymbol, targetProperty, direction);
+            return;
+        }
+
         if (
-            _collections.TryMapComplexProperty(mapTarget, propertySymbol, targetProperty, direction)
+            _collections.TryMapComplexProperty(
+                mapTarget,
+                propertySymbol,
+                targetProperty,
+                direction,
+                out var reportedCollectionDiagnostic
+            )
         )
+            return;
+        if (reportedCollectionDiagnostic)
             return;
 
         var sourceType = propertySymbol.Type.UnwrapNullable();
         var targetType = targetProperty.Type.UnwrapNullable();
+        if (
+            EnumMappingProcessor.AreDistinctEnums(
+                sourceType,
+                targetType,
+                out var sourceEnum,
+                out var targetEnum
+            )
+        )
+        {
+            if (EnumMappingProcessor.HaveIdenticalDefinitions(sourceEnum, targetEnum) is false)
+            {
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.EnumDefinitionMismatch,
+                    propertySymbol.GetSafeLocation(mapTarget.MapTargetLocation),
+                    sourceEnum.GetName(),
+                    targetEnum.GetName()
+                );
+                return;
+            }
+
+            var sourceExpr = $"{MapTargetInfo.SourceParamName}.{propertySymbol.EscapedAccessPath}";
+            var targetExpr = $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}";
+            mapTarget.MapToMethod.Contents.Add(
+                $"{targetExpr} = {EnumMappingProcessor.BuildEnumCastExpression(sourceExpr, propertySymbol.Type, targetProperty.Type, targetEnum)};"
+            );
+            mapTarget.MapFromMethod.Contents.Add(
+                $"{sourceExpr} = {EnumMappingProcessor.BuildEnumCastExpression(targetExpr, targetProperty.Type, propertySymbol.Type, sourceEnum)};"
+            );
+            return;
+        }
+
         var typesMatchDirectly = propertySymbol.Type.SymbolEquals(targetProperty.Type);
         if (typesMatchDirectly is false && sourceType.SymbolEquals(targetType) is false)
         {
@@ -431,6 +484,226 @@ internal sealed class MemberMappingProcessor
             targetNullable && sourceNullable is false ? $"{target} ?? default!" : target;
         mapTarget.MapToMethod.Contents.Add($"{target} = {toExpression};");
         mapTarget.MapFromMethod.Contents.Add($"{source} = {fromExpression};");
+    }
+
+    private void MapExplicitNestedProperty(
+        MapTargetInfo mapTarget,
+        MapMemberInfo sourceProperty,
+        MapMemberInfo targetProperty,
+        MapDirections direction
+    )
+    {
+        var diagLocation = sourceProperty.GetSafeLocation(mapTarget.MapTargetLocation);
+        var unwrappedSource = sourceProperty.Type.UnwrapNullable();
+        var unwrappedTarget = targetProperty.Type.UnwrapNullable();
+
+        if (
+            unwrappedSource is not INamedTypeSymbol namedSource
+            || unwrappedTarget is not INamedTypeSymbol namedTarget
+            || namedSource.SpecialType != SpecialType.None
+            || namedTarget.SpecialType != SpecialType.None
+            || _collections.ElementResolver.TryFindNestedTarget(
+                namedSource,
+                namedTarget,
+                out var nested
+            )
+                is false
+        )
+        {
+            _context.ClassInfo.Diagnostics.Report(
+                Descriptors.NestedMappingNotFoundOrIncompatible,
+                diagLocation,
+                sourceProperty.LogicalPath,
+                unwrappedSource.GetName(),
+                unwrappedTarget.GetName(),
+                "no declared [MapTarget] or [MapSource] mapping was found"
+            );
+            return;
+        }
+
+        var sourceExpr = $"{MapTargetInfo.SourceParamName}.{sourceProperty.EscapedAccessPath}";
+        var targetExpr = $"{MapTargetInfo.TargetParamName}.{targetProperty.EscapedAccessPath}";
+        var sourceNullable = sourceProperty.Type.IsNullableType();
+        var targetNullable = targetProperty.Type.IsNullableType();
+        var targetTypeName = namedTarget.GetGlobalFullName(includeNullability: false);
+        var sourceTypeName = namedSource.GetGlobalFullName(includeNullability: false);
+
+        if (direction.HasFlag(MapDirections.To))
+        {
+            if (nested.Direction.HasFlag(MapDirections.To) is false)
+            {
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.NestedMappingNotFoundOrIncompatible,
+                    diagLocation,
+                    sourceProperty.LogicalPath,
+                    namedSource.GetName(),
+                    namedTarget.GetName(),
+                    "nested mapping does not support MapDirections.To"
+                );
+                return;
+            }
+            if (nested.IsAsyncTo && mapTarget.MapToMethod.IsAsync is false)
+            {
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.NestedMappingNotFoundOrIncompatible,
+                    diagLocation,
+                    sourceProperty.LogicalPath,
+                    namedSource.GetName(),
+                    namedTarget.GetName(),
+                    "nested MapTo is asynchronous while the enclosing MapTo is synchronous"
+                );
+                return;
+            }
+            if (nested.HasAccessibleParameterlessTargetCtor is false)
+            {
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.NestedMappingNotFoundOrIncompatible,
+                    diagLocation,
+                    sourceProperty.LogicalPath,
+                    namedSource.GetName(),
+                    namedTarget.GetName(),
+                    "nested target type does not have an accessible parameterless creation path"
+                );
+                return;
+            }
+            if (sourceNullable && targetNullable is false && namedTarget.IsReferenceType)
+            {
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.NestedMappingNotFoundOrIncompatible,
+                    diagLocation,
+                    sourceProperty.LogicalPath,
+                    sourceProperty.Type.GetName(),
+                    targetProperty.Type.GetName(),
+                    "nullable source object cannot map to a non-nullable reference target"
+                );
+                return;
+            }
+
+            var awaitPrefix = nested.IsAsyncTo ? "await " : string.Empty;
+            var srcArg =
+                namedSource.IsValueType && sourceNullable ? $"{sourceExpr}.Value" : sourceExpr;
+            string dstArg;
+            if (targetProperty.IsInitOnly || targetProperty.IsRequired)
+            {
+                dstArg = namedTarget.IsValueType
+                    ? $"default({targetTypeName}?)"
+                    : $"({targetTypeName}?)null";
+            }
+            else if (namedTarget.IsValueType)
+            {
+                dstArg = targetNullable ? targetExpr : $"({targetTypeName}?){targetExpr}";
+            }
+            else
+            {
+                dstArg = targetExpr;
+            }
+
+            var callExpr =
+                $"{awaitPrefix}{nested.ExtensionClassFullName}.{nested.MapToName}({srcArg}, {dstArg})";
+            string toRhs;
+            if (sourceNullable)
+            {
+                var fallback = targetNullable
+                    ? $"({targetProperty.Type.GetGlobalFullName()})null"
+                    : "default";
+                toRhs = $"{sourceExpr} is null ? {fallback} : {callExpr}";
+            }
+            else
+            {
+                toRhs = callExpr;
+            }
+            mapTarget.MapToMethod.Contents.Add($"{targetExpr} = {toRhs};");
+        }
+
+        if (direction.HasFlag(MapDirections.From))
+        {
+            if (nested.Direction.HasFlag(MapDirections.From) is false)
+            {
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.NestedMappingNotFoundOrIncompatible,
+                    diagLocation,
+                    sourceProperty.LogicalPath,
+                    namedSource.GetName(),
+                    namedTarget.GetName(),
+                    "nested mapping does not support MapDirections.From"
+                );
+                return;
+            }
+            if (nested.IsAsyncFrom && mapTarget.MapFromMethod.IsAsync is false)
+            {
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.NestedMappingNotFoundOrIncompatible,
+                    diagLocation,
+                    sourceProperty.LogicalPath,
+                    namedSource.GetName(),
+                    namedTarget.GetName(),
+                    "nested MapFrom is asynchronous while the enclosing MapFrom is synchronous"
+                );
+                return;
+            }
+            var canCreateSource = namedSource.HasAccessibleParameterlessConstructorInContext(
+                _context.ClassInfo.Compilation,
+                _context.ClassInfo.OutputContainerSymbol
+            );
+            if (canCreateSource is false)
+            {
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.NestedMappingNotFoundOrIncompatible,
+                    diagLocation,
+                    sourceProperty.LogicalPath,
+                    namedSource.GetName(),
+                    namedTarget.GetName(),
+                    "nested source type does not have an accessible parameterless constructor for MapFrom"
+                );
+                return;
+            }
+            if (targetNullable && sourceNullable is false && namedSource.IsReferenceType)
+            {
+                _context.ClassInfo.Diagnostics.Report(
+                    Descriptors.NestedMappingNotFoundOrIncompatible,
+                    diagLocation,
+                    sourceProperty.LogicalPath,
+                    sourceProperty.Type.GetName(),
+                    targetProperty.Type.GetName(),
+                    "nullable target object cannot map back to a non-nullable reference source"
+                );
+                return;
+            }
+
+            var awaitPrefix = nested.IsAsyncFrom ? "await " : string.Empty;
+            var dstVal =
+                namedTarget.IsValueType && targetNullable ? $"{targetExpr}.Value" : targetExpr;
+            if (namedSource.IsValueType)
+            {
+                var tmpVar = $"__nested{_collections.ElementResolver.NextVariableId()}";
+                if (targetNullable)
+                {
+                    var fallback = sourceNullable ? $"({sourceTypeName}?)null" : "default";
+                    mapTarget.MapFromMethod.Contents.Add($"if ({targetExpr} is null)");
+                    mapTarget.MapFromMethod.Contents.Add($"    {sourceExpr} = {fallback};");
+                    mapTarget.MapFromMethod.Contents.Add("else");
+                }
+                mapTarget.MapFromMethod.Contents.Add("{");
+                var initTmp = sourceNullable
+                    ? $"{sourceExpr} ?? new {sourceTypeName}()"
+                    : sourceExpr;
+                mapTarget.MapFromMethod.Contents.Add($"    var {tmpVar} = {initTmp};");
+                mapTarget.MapFromMethod.Contents.Add(
+                    $"    {awaitPrefix}{nested.ExtensionClassFullName}.{nested.MapFromName}(ref {tmpVar}, {dstVal});"
+                );
+                mapTarget.MapFromMethod.Contents.Add($"    {sourceExpr} = {tmpVar};");
+                mapTarget.MapFromMethod.Contents.Add("}");
+            }
+            else
+            {
+                var callExpr =
+                    $"{awaitPrefix}{nested.ExtensionClassFullName}.{nested.MapFromName}({sourceExpr} ?? new {sourceTypeName}(), {dstVal})";
+                var fromRhs = targetNullable
+                    ? $"{targetExpr} is null ? null : {callExpr}"
+                    : callExpr;
+                mapTarget.MapFromMethod.Contents.Add($"{sourceExpr} = {fromRhs};");
+            }
+        }
     }
 
     private static string BuildCloneExpression(

@@ -246,7 +246,7 @@ public sealed class DescriptorsTests
             "MAP0009",
             DiagnosticSeverity.Error,
             "MapProperty",
-            ["Target.Value", "IMapConverter"],
+            ["BadConverter", "IMapConverter"],
             """
             [MapTarget(typeof(Target))]
             public sealed class Source
@@ -2228,6 +2228,122 @@ public sealed class DescriptorsTests
             )
         );
         Assert.AreEqual(2, diagnostics.Count(d => d.Id == "MAP0005"));
+    }
+
+    [TestMethod]
+    public void MAP0059_ReportsDistinctEnumsWithMismatchedMembersOrUnderlyingType()
+    {
+        AssertDiagnostic(
+            "MAP0059",
+            DiagnosticSeverity.Error,
+            "Status",
+            ["SourceStatus", "TargetStatus", "identical definitions"],
+            """
+            public enum SourceStatus { Pending = 0, Active = 1 }
+            public enum TargetStatus { Pending = 0, Active = 2 }
+
+            [MapTarget(typeof(Target))]
+            public sealed class Source { public SourceStatus Status { get; set; } }
+            public sealed class Target { public TargetStatus Status { get; set; } }
+            """
+        );
+
+        AssertDiagnostic(
+            "MAP0059",
+            DiagnosticSeverity.Error,
+            "Items",
+            ["ByteStatus", "IntStatus", "identical definitions"],
+            """
+            using System.Collections.Generic;
+            public enum ByteStatus : byte { A = 1 }
+            public enum IntStatus : int { A = 1 }
+
+            [MapTarget(typeof(Target))]
+            public sealed class Source { public List<ByteStatus> Items { get; set; } = []; }
+            public sealed class Target { public List<IntStatus> Items { get; set; } = []; }
+            """
+        );
+    }
+
+    [TestMethod]
+    public void MAP0060_ReportsUnavailableOrIncompatibleExplicitNestedMapping()
+    {
+        AssertDiagnostic(
+            "MAP0060",
+            DiagnosticSeverity.Error,
+            "Child",
+            ["Child", "ChildSource", "ChildTarget", "no declared"],
+            """
+            public sealed class ChildSource { public int Id { get; set; } }
+            public sealed class ChildTarget { public int Id { get; set; } }
+
+            [MapTarget(typeof(Target))]
+            public sealed class Source
+            {
+                [MapProperty(typeof(Target), MapType = MapPropertyType.Nested)]
+                public ChildSource Child { get; set; } = new();
+            }
+            public sealed class Target { public ChildTarget Child { get; set; } = new(); }
+            """
+        );
+
+        AssertDiagnostic(
+            "MAP0060",
+            DiagnosticSeverity.Error,
+            "Child",
+            ["Child", "MapDirections.From"],
+            """
+            [MapTarget(typeof(ChildTarget), Direction = MapDirections.To)]
+            public sealed class ChildSource { public int Id { get; set; } }
+            public sealed class ChildTarget { public int Id { get; set; } }
+
+            [MapTarget(typeof(Target), Direction = MapDirections.Both)]
+            public sealed class Source
+            {
+                [MapProperty(typeof(Target), MapType = MapPropertyType.Nested)]
+                public ChildSource Child { get; set; } = new();
+            }
+            public sealed class Target { public ChildTarget Child { get; set; } = new(); }
+            """
+        );
+    }
+
+    [TestMethod]
+    public void MAP0061_ReportsUnsupportedFeaturesInExpressionProjection()
+    {
+        AssertDiagnostic(
+            "MAP0061",
+            DiagnosticSeverity.Error,
+            "MapProperty",
+            ["Target", "custom converter"],
+            """
+            public sealed class Conv : IMapConverter<int, string>
+            {
+                public string Convert(int value, MapConvertArgs args) => value.ToString();
+                public int ConvertBack(string value, MapConvertArgs args) => int.Parse(value);
+            }
+
+            [MapTarget(typeof(Target), Direction = MapDirections.To, GenerateProjection = true)]
+            public sealed class Source
+            {
+                [MapProperty(typeof(Target), typeof(Conv))]
+                public int Value { get; set; }
+            }
+            public sealed class Target { public string Value { get; set; } = string.Empty; }
+            """
+        );
+
+        AssertDiagnostic(
+            "MAP0061",
+            DiagnosticSeverity.Error,
+            "MapTarget",
+            ["Target", "Direction"],
+            """
+            [MapTarget(typeof(Target), Direction = MapDirections.From, GenerateProjection = true)]
+            public sealed class Source { public int Value { get; set; } }
+            public sealed class Target { public int Value { get; set; } }
+            """
+        );
     }
 
     private static string Basic(

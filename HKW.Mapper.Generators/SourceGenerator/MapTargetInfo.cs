@@ -63,9 +63,29 @@ internal class MapTargetInfo : IEquatable<MapTargetInfo>
                 IsInvalid = true;
                 return;
             }
+            if (classInfo.IsSymbolAccessible(configType) is false)
+            {
+                classInfo.Diagnostics.Report(
+                    Descriptors.MapConfigNotInstantiable,
+                    MapTargetLocation,
+                    configType.GetName(),
+                    sourceType.GetName(),
+                    TargetType.GetName()
+                );
+                IsInvalid = true;
+                return;
+            }
+
+            var parsedConfig = new MapConfigInfo(classInfo, configType);
             if (
-                configType.IsInstantiableMapConfig(sourceType, TargetType, classInfo.Compilation)
-                is false
+                parsedConfig.RequiresInstanceForAnyDirection
+                && configType.IsInstantiableMapConfig(
+                    sourceType,
+                    TargetType,
+                    classInfo.Compilation,
+                    classInfo.OutputContainerSymbol
+                )
+                    is false
             )
             {
                 classInfo.Diagnostics.Report(
@@ -79,7 +99,7 @@ internal class MapTargetInfo : IEquatable<MapTargetInfo>
                 return;
             }
 
-            ConfigInfo = new(classInfo, configType);
+            ConfigInfo = parsedConfig;
         }
 
         TargetName = attributeInfo.GetParam<string>("TargetName");
@@ -112,6 +132,8 @@ internal class MapTargetInfo : IEquatable<MapTargetInfo>
             MapParentProperties = mapParentProperties;
         if (attributeInfo.TryGetParam<bool>("MapParentFields", out var mapParentFields))
             MapParentFields = mapParentFields;
+        if (attributeInfo.TryGetParam<bool>("GenerateProjection", out var generateProjection))
+            GenerateProjection = generateProjection;
 
         if (attributeInfo.TryGetParams<string>("IgnoreProperties", out var ignoreProperties))
         {
@@ -236,13 +258,22 @@ internal class MapTargetInfo : IEquatable<MapTargetInfo>
     public bool MapFields { get; }
     public bool MapParentProperties { get; }
     public bool MapParentFields { get; }
+    public bool GenerateProjection { get; }
+    public string ProjectionSuffix => TargetName == TargetType.Name ? string.Empty : TargetName;
+    public string ProjectionPropertyName => $"MapTo{ProjectionSuffix}Projection";
+    public string ProjectToMethodName => $"ProjectTo{ProjectionSuffix}";
 
     public MethodGenerateInfo MapToMethod { get; }
     public MethodGenerateInfo MapFromMethod { get; }
     public List<MethodGenerateInfo> MapToCreationMethods { get; } = [];
+    public FieldGenerateInfo? ProjectionField { get; set; }
+    public PropertyGenerateInfo? ProjectionProperty { get; set; }
+    public MethodGenerateInfo? ProjectToMethod { get; set; }
     public List<MapConstructorInfo> Constructors { get; } = [];
     public Dictionary<string, string> CreationInitializers { get; } = new(StringComparer.Ordinal);
     public HashSet<string> CreationRequiredSettableMembers { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> ContextDependentRequiredSettableMembers { get; } =
+        new(StringComparer.Ordinal);
     public HashSet<string> IgnoredRequiredTargetMembers { get; } = new(StringComparer.Ordinal);
 
     public MapConfigInfo? ConfigInfo { get; }

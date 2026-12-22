@@ -480,6 +480,7 @@ public partial class Generator : IIncrementalGenerator
 
         var externalMapSources = BuildExternalLookup(externalEntries);
         var files = new List<GeneratedSourceFile>();
+        var usedContainerProjectionNames = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (
             var sourceGroup in attributes.GroupBy(GetSourceType, SymbolEqualityComparer.Default)
@@ -550,7 +551,8 @@ public partial class Generator : IIncrementalGenerator
                 sourceType,
                 validAttributes,
                 containerSymbol,
-                containerSyntax
+                containerSyntax,
+                usedContainerProjectionNames
             );
             // 仅发布通过 MapTargetInfo 配置校验和本地名称检查的映射.
             if (localEntries is not null)

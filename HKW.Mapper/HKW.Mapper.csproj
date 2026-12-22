@@ -37,7 +37,7 @@
 
   <Target Name="IncludeGeneratorAnalyzers" Condition="'$(TargetFramework)' == 'netstandard2.0'">
     <PropertyGroup>
-      <GeneratorAssemblyPath>..\HKW.Mapper.Generators\bin\$(Configuration)\netstandard2.0\HKW.Mapper.Generators.dll</GeneratorAssemblyPath>
+      <GeneratorAssemblyPath>$(MSBuildThisFileDirectory)..\HKW.Mapper.Generators\bin\$(Configuration)\netstandard2.0\HKW.Mapper.Generators.dll</GeneratorAssemblyPath>
     </PropertyGroup>
 
     <Error

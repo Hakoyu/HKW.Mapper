@@ -621,4 +621,70 @@ public sealed class IncrementalGeneratorTests
         StringAssert.Contains(generated, "(global::SampleApp.RoleKind)(3)");
         StringAssert.Contains(generated, "new global::SampleApp.KeywordCtorTarget(@class, @event)");
     }
+
+    [TestMethod]
+    public void ExternalMapSourceEdit_InvalidatesExplicitNestedObjectMapping()
+    {
+        var modelSource = WithUsings(
+            """
+            namespace SampleApp;
+
+            public sealed class ChildSource { public int Value { get; set; } }
+            public sealed class ChildTarget { public int Value { get; set; } }
+
+            [MapTarget(typeof(ParentTarget))]
+            public sealed class ParentSource
+            {
+                [MapProperty(typeof(ParentTarget), MapType = MapPropertyType.Nested, Direction = MapDirections.To)]
+                public ChildSource Child { get; set; } = new();
+            }
+
+            public sealed class ParentTarget
+            {
+                public ChildTarget Child { get; set; } = new();
+            }
+            """
+        );
+        var initialMapping = WithUsings(
+            """
+            namespace SampleApp;
+            public static partial class ExternalChildMappings;
+            """
+        );
+        var updatedMapping = WithUsings(
+            """
+            namespace SampleApp;
+            [MapSource(typeof(ChildSource), typeof(ChildTarget))]
+            public static partial class ExternalChildMappings;
+            """
+        );
+
+        var modelTree = CSharpSyntaxTree.ParseText(modelSource, ParseOptions, path: "Model.cs");
+        var mappingTree = CSharpSyntaxTree.ParseText(
+            initialMapping,
+            ParseOptions,
+            path: "Mappings.cs"
+        );
+        var compilation = TestHelper.CreateCompilation(
+            [modelTree, mappingTree],
+            "NestedObjectIncrementalTest",
+            additionalReferences: MapperReferences,
+            fixedAssemblyName: true
+        );
+
+        var firstRun = TestHelper.RunGeneratorFromCompilation<HKW.Mapper.SourceGenerator.Generator>(
+            compilation,
+            parseOptions: ParseOptions
+        );
+        Assert.AreEqual(1, firstRun.GetDiagnostics("MAP0060").Length);
+
+        var updatedTree = CSharpSyntaxTree.ParseText(
+            updatedMapping,
+            ParseOptions,
+            path: "Mappings.cs"
+        );
+        var secondRun = firstRun.RunAgain(compilation.ReplaceSyntaxTree(mappingTree, updatedTree));
+        secondRun.ThrowIfErrors();
+        Assert.AreEqual(0, secondRun.GetDiagnostics("MAP0060").Length);
+    }
 }

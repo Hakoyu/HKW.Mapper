@@ -1,7 +1,7 @@
 ﻿namespace HKW.Mapper;
 
 /// <summary>
-/// 映射设置行动模式
+/// 映射配置动作模式
 /// </summary>
 public enum MapConfigActionMode
 {

@@ -15,7 +15,8 @@ internal class ClassInfo
         INamedTypeSymbol classSymbol,
         List<AttributeData> attributeDatas,
         INamedTypeSymbol? outputContainerSymbol = null,
-        TypeDeclarationSyntax? outputContainerSyntax = null
+        TypeDeclarationSyntax? outputContainerSyntax = null,
+        HashSet<string>? sharedContainerMemberNames = null
     )
     {
         Diagnostics = diagnostics;
@@ -24,6 +25,7 @@ internal class ClassInfo
         ClassSymbol = classSymbol;
         OutputContainerSymbol = outputContainerSymbol;
         OutputContainerSyntax = outputContainerSyntax;
+        SharedContainerMemberNames = sharedContainerMemberNames;
         Name = classSymbol.Name;
         Namespace = classSymbol.ContainingNamespace.ToString();
 
@@ -111,6 +113,7 @@ internal class ClassInfo
     public INamedTypeSymbol ClassSymbol { get; }
     public INamedTypeSymbol? OutputContainerSymbol { get; }
     public TypeDeclarationSyntax? OutputContainerSyntax { get; }
+    public HashSet<string>? SharedContainerMemberNames { get; }
     public bool UsesExternalContainer => OutputContainerSymbol is not null;
     public string ExtensionClassFullName =>
         UsesExternalContainer
@@ -126,10 +129,10 @@ internal class ClassInfo
 
     public List<FieldGenerateInfo> MapConverters { get; } = [];
 
-    internal bool IsMappableMember(ISymbol member) =>
-        UsesExternalContainer
-            ? Compilation.IsSymbolAccessibleWithin(member, OutputContainerSymbol!)
-            : member.DeclaredAccessibility >= Accessibility.Internal;
+    internal bool IsSymbolAccessible(ISymbol symbol) =>
+        symbol.IsAccessibleInGeneratedContext(Compilation, OutputContainerSymbol);
+
+    internal bool IsMappableMember(ISymbol member) => IsSymbolAccessible(member);
 
     internal bool IsMappableProperty(IPropertySymbol property) =>
         property.IsStatic is false && property.IsIndexer is false && IsMappableMember(property);
@@ -231,6 +234,24 @@ internal class ClassInfo
         {
             if (target.TargetType.IsAbstract)
                 continue;
+            if (target.TargetType.IsValueType)
+            {
+                var parameterlessStructCtor = target.TargetType.InstanceConstructors.FirstOrDefault(
+                    x => x.Parameters.Length == 0 && IsAccessible(x)
+                )
+                    ?? target.TargetType.Constructors.FirstOrDefault(x =>
+                        x.IsStatic is false && x.Parameters.Length == 0
+                    );
+                if (parameterlessStructCtor is not null)
+                {
+                    target.AddConstructor(
+                        parameterlessStructCtor,
+                        isAutomatic: true,
+                        target.MapTargetLocation
+                    );
+                }
+                continue;
+            }
             var parameterless = target.TargetType.InstanceConstructors.FirstOrDefault(x =>
                 x.Parameters.Length == 0 && IsAccessible(x)
             );
@@ -239,7 +260,7 @@ internal class ClassInfo
         }
     }
 
-    private bool IsAccessible(ISymbol symbol) => symbol.IsAccessibleFromAssembly(Compilation);
+    private bool IsAccessible(ISymbol symbol) => IsSymbolAccessible(symbol);
 
     public void AddConverters(INamedTypeSymbol typeSymbol, out string fieldName)
     {

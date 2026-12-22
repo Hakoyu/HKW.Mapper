@@ -1,7 +1,7 @@
 ﻿namespace HKW.Mapper;
 
 /// <summary>
-/// 映射至设置行动
+/// 映射至目标配置动作
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class MapToConfigActionAttribute : Attribute

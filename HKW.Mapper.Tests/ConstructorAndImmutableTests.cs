@@ -91,7 +91,7 @@ public sealed class ConstructorAndImmutableTests
         Assert.AreEqual(9, structSource.Value);
 
         var recordStructTarget = new RecordStructSource { Value = 14 }.MapTo(
-            default(RecordStructTarget)
+            (RecordStructTarget?)null
         );
         Assert.AreEqual(14, recordStructTarget.Value);
     }

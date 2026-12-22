@@ -19,24 +19,60 @@ internal static class GeneratorExtensions
             : Accessibility.Internal;
     }
 
+    public static bool IsAccessibleInGeneratedContext(
+        this ISymbol symbol,
+        Compilation compilation,
+        INamedTypeSymbol? outputContainerSymbol = null
+    )
+    {
+        return outputContainerSymbol is not null
+            ? compilation.IsSymbolAccessibleWithin(symbol, outputContainerSymbol)
+            : symbol.IsAccessibleFromAssembly(compilation);
+    }
+
+    public static bool HasAccessibleParameterlessConstructorInContext(
+        this INamedTypeSymbol typeSymbol,
+        Compilation compilation,
+        INamedTypeSymbol? outputContainerSymbol = null
+    )
+    {
+        if (
+            typeSymbol.IsAbstract
+            || typeSymbol.IsAccessibleInGeneratedContext(compilation, outputContainerSymbol)
+                is false
+        )
+            return false;
+        if (typeSymbol.IsValueType)
+            return true;
+        return typeSymbol.InstanceConstructors.Any(ctor =>
+            ctor.Parameters.Length == 0
+            && ctor.IsAccessibleInGeneratedContext(compilation, outputContainerSymbol)
+        );
+    }
+
     public static bool IsInstantiableMapConfig(
         this INamedTypeSymbol configType,
         ITypeSymbol sourceType,
         ITypeSymbol targetType,
-        Compilation compilation
+        Compilation compilation,
+        INamedTypeSymbol? outputContainerSymbol = null
     )
     {
         if (
             configType.IsAbstract
             || configType.TypeKind != TypeKind.Class
-            || configType.IsAccessibleFromAssembly(compilation) is false
+            || configType.IsAccessibleInGeneratedContext(compilation, outputContainerSymbol)
+                is false
         )
             return false;
 
         var csharpCompilation = (CSharpCompilation)compilation;
         return configType.InstanceConstructors.Any(ctor =>
         {
-            if (ctor.Parameters.Length != 2 || ctor.IsAccessibleFromAssembly(compilation) is false)
+            if (
+                ctor.Parameters.Length != 2
+                || ctor.IsAccessibleInGeneratedContext(compilation, outputContainerSymbol) is false
+            )
                 return false;
             var sourceConv = csharpCompilation.ClassifyConversion(
                 sourceType,

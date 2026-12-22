@@ -46,4 +46,5 @@ internal enum MapPropertyType
     None,
     Reference,
     ConstructFromSelf,
+    Nested,
 }

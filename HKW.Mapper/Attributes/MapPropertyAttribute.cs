@@ -3,7 +3,7 @@ using System.ComponentModel;
 namespace HKW.Mapper;
 
 /// <summary>
-/// 配置当前属性在某个目标映射中的名称、转换器或引用类型策略
+/// 配置当前属性在某个目标映射中的名称, 转换器或引用类型策略
 /// </summary>
 [AttributeUsage(AttributeTargets.Property, AllowMultiple = true)]
 public sealed class MapPropertyAttribute : Attribute
@@ -108,7 +108,7 @@ public sealed class MapPropertyAttribute : Attribute
     public string? SourcePath { get; set; }
 
     /// <summary>
-    /// 忽视属性
+    /// 是否忽略当前属性
     /// </summary>
     public bool Ignore { get; set; }
 

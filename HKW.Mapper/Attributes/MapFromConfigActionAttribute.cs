@@ -1,7 +1,7 @@
 ﻿namespace HKW.Mapper;
 
 /// <summary>
-/// 映射回源设置行动
+/// 映射回源配置动作
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class MapFromConfigActionAttribute : Attribute

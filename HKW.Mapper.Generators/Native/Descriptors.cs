@@ -478,4 +478,28 @@ internal static class Descriptors
         DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+    public static readonly DiagnosticDescriptor EnumDefinitionMismatch = new(
+        id: "MAP0059",
+        title: "Enum definition mismatch",
+        messageFormat: "Enum type '{0}' and target enum type '{1}' do not have identical definitions. Align their underlying types, [Flags] attributes, member names, and values, or configure a converter.",
+        category: _category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+    public static readonly DiagnosticDescriptor NestedMappingNotFoundOrIncompatible = new(
+        id: "MAP0060",
+        title: "Nested object mapping is unavailable or incompatible",
+        messageFormat: "Nested mapping for member '{0}' from '{1}' to '{2}' cannot be generated: {3}",
+        category: _category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+    public static readonly DiagnosticDescriptor ProjectionFeatureNotSupported = new(
+        id: "MAP0061",
+        title: "Mapping feature is not supported in expression projection",
+        messageFormat: "Expression projection for target '{0}' cannot be generated: {1}",
+        category: _category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }

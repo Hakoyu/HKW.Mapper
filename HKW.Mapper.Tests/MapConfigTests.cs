@@ -318,12 +318,14 @@ public sealed class MapConfigAsyncConfiguration
     }
 }
 
+#pragma warning disable MAP0027
 [MapTarget(typeof(MapConfigRedirectTarget), typeof(MapConfigRedirectConfiguration))]
 public sealed class MapConfigRedirectSource
 {
     [MapProperty(typeof(MapConfigRedirectTarget), nameof(MapConfigRedirectTarget.Text))]
     public int Number { get; set; }
 }
+#pragma warning restore MAP0027
 
 public sealed class MapConfigRedirectTarget
 {

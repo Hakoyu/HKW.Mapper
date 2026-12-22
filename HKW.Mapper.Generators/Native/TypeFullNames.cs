@@ -29,12 +29,20 @@ internal static class TypeFullNames
     public const string MapConfigClass = "global::HKW.Mapper.MapperConfigBase<TSource, TTarget>";
     public const string MapConverterInterface =
         "global::HKW.Mapper.IMapConverter<TSourceValue, TTargetValue>";
+    public const string MapTypedConverterInterface =
+        "global::HKW.Mapper.IMapConverter<TSource, TTarget, TSourceValue, TTargetValue>";
     public const string MapCompositeConverterInterface =
         "global::HKW.Mapper.IMapCompositeConverter<TSourceValue, TTargetValues>";
+    public const string MapTypedCompositeConverterInterface =
+        "global::HKW.Mapper.IMapCompositeConverter<TSource, TTarget, TSourceValue, TTargetValues>";
     public const string MapConfigMemberConverter =
         "global::HKW.Mapper.MapConfigMemberConverter<TSourceValue, TTargetValue>";
+    public const string MapTypedConfigMemberConverter =
+        "global::HKW.Mapper.MapConfigMemberConverter<TSource, TTarget, TSourceValue, TTargetValue>";
     public const string MapConfigCompositeMemberConverter =
         "global::HKW.Mapper.MapConfigCompositeMemberConverter<TSourceValue, TTargetValues>";
+    public const string MapTypedConfigCompositeMemberConverter =
+        "global::HKW.Mapper.MapConfigCompositeMemberConverter<TSource, TTarget, TSourceValue, TTargetValues>";
 
     public const string MapToConfigActionAttribute =
         "global::HKW.Mapper.MapToConfigActionAttribute";

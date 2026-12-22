@@ -35,7 +35,9 @@ namespace HKW.Mapper.SourceGenerator
         string MapToName,
         string MapFromName,
         string ExtensionClassFullName,
-        bool HasAccessibleParameterlessTargetCtor
+        bool HasAccessibleParameterlessTargetCtor,
+        bool IsAsyncTo = false,
+        bool IsAsyncFrom = false
     );
 }
 

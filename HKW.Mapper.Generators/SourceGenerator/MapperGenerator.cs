@@ -19,6 +19,7 @@ internal sealed class MapperGenerator
     private readonly MappingActionBuilder _actions;
     private readonly CreationMethodFinalizer _creationFinalizer;
     private readonly MemberMappingProcessor _memberMappings;
+    private readonly ProjectionMappingProcessor _projections;
 
     private MapperGenerator(
         ClassInfo classInfo,
@@ -39,6 +40,12 @@ internal sealed class MapperGenerator
             composites,
             converters,
             resolver
+        );
+        _projections = new ProjectionMappingProcessor(
+            _context,
+            _actions,
+            resolver,
+            collections.ElementResolver
         );
     }
 
@@ -72,6 +79,7 @@ internal sealed class MapperGenerator
             if (target.Direction.HasFlag(MapDirections.From))
                 target.MapFromMethod.Contents.Add($"return {MapTargetInfo.SourceParamName};");
             _creationFinalizer.FinalizeCreationMethods(target);
+            _projections.GenerateProjection(target);
         }
     }
 

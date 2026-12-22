@@ -103,6 +103,29 @@ internal sealed class MapConfigInfo
     public MapActionInfo MapFrom { get; } = new();
     public HashSet<string> IgnoreProperties { get; } = new(StringComparer.Ordinal);
     public HashSet<string> IgnoreFields { get; } = new(StringComparer.Ordinal);
+    public bool RequiresInstanceForAnyDirection =>
+        HasAnyStaticOnlyContent is false
+        || Converters.Values.Any(static x => x.Property.IsStatic is false)
+        || CompositeConverters.Values.Any(static x => x.Property.IsStatic is false)
+        || MapTo.HasActions
+        || MapFrom.HasActions;
+
+    public bool RequiresInstanceForTo =>
+        MapTo.HasInstanceActions
+        || Converters.Values.Any(static x => x.Property.IsStatic is false)
+        || CompositeConverters.Values.Any(static x => x.Property.IsStatic is false);
+
+    public bool RequiresInstanceForFrom =>
+        MapFrom.HasInstanceActions
+        || Converters.Values.Any(static x => x.Property.IsStatic is false)
+        || CompositeConverters.Values.Any(static x => x.Property.IsStatic is false);
+
+    private bool HasAnyStaticOnlyContent =>
+        Converters.Values.Any(static x => x.Property.IsStatic)
+        || CompositeConverters.Values.Any(static x => x.Property.IsStatic)
+        || HasStaticIgnoreList;
+
+    public bool HasStaticIgnoreList { get; private set; }
     public Location IgnorePropertiesLocation { get; private set; } = Location.None;
     public Location IgnoreFieldsLocation { get; private set; } = Location.None;
 
@@ -123,6 +146,8 @@ internal sealed class MapConfigInfo
         )
             return false;
 
+        if (propertySymbol.IsStatic)
+            HasStaticIgnoreList = true;
         if (propertySymbol.Name == "IgnoreProperties")
             IgnorePropertiesLocation = propertySyntax.GetLocation();
         else
@@ -170,10 +195,14 @@ internal sealed class MapConfigInfo
     {
         // 获取转换器属性并检查
         sourceName = targetName = string.Empty;
+        if (propertySymbol.Type is not INamedTypeSymbol namedType)
+            return false;
+        var originalDefName = namedType.OriginalDefinition.GetGlobalFullName(
+            includeNullability: false
+        );
         if (
-            propertySymbol.Type is not INamedTypeSymbol namedType
-            || namedType.OriginalDefinition.GetGlobalFullName(includeNullability: false)
-                != TypeFullNames.MapConfigMemberConverter
+            originalDefName != TypeFullNames.MapConfigMemberConverter
+            && originalDefName != TypeFullNames.MapTypedConfigMemberConverter
         )
             return false;
         if (propertySymbol.DeclaringSyntaxReferences.Length < 1)
@@ -220,10 +249,14 @@ internal sealed class MapConfigInfo
     {
         sourceName = string.Empty;
         targetNames = [];
+        if (propertySymbol.Type is not INamedTypeSymbol namedType)
+            return false;
+        var originalDefName = namedType.OriginalDefinition.GetGlobalFullName(
+            includeNullability: false
+        );
         if (
-            propertySymbol.Type is not INamedTypeSymbol namedType
-            || namedType.OriginalDefinition.GetGlobalFullName(includeNullability: false)
-                != TypeFullNames.MapConfigCompositeMemberConverter
+            originalDefName != TypeFullNames.MapConfigCompositeMemberConverter
+            && originalDefName != TypeFullNames.MapTypedConfigCompositeMemberConverter
         )
             return false;
         if (
@@ -299,7 +332,7 @@ internal sealed class MapConfigInfo
             return;
         }
 
-        if (methodSymbol.DeclaredAccessibility < Accessibility.Internal)
+        if (_classInfo.IsSymbolAccessible(methodSymbol) is false)
         {
             _classInfo.Diagnostics.Report(
                 Descriptors.MapConfigActionMethodInaccessible,
@@ -367,4 +400,18 @@ internal class MapActionInfo
     public Dictionary<string, IMethodSymbol> BeforePropertyActions { get; } = [];
     public Dictionary<string, IMethodSymbol> AfterPropertyActions { get; } = [];
     public Dictionary<string, IMethodSymbol> ReplacePropertyActions { get; } = [];
+
+    public bool HasActions =>
+        StartActions.Count > 0
+        || EndActions.Count > 0
+        || BeforePropertyActions.Count > 0
+        || AfterPropertyActions.Count > 0
+        || ReplacePropertyActions.Count > 0;
+
+    public bool HasInstanceActions =>
+        StartActions.Any(static x => x.IsStatic is false)
+        || EndActions.Any(static x => x.IsStatic is false)
+        || BeforePropertyActions.Values.Any(static x => x.IsStatic is false)
+        || AfterPropertyActions.Values.Any(static x => x.IsStatic is false)
+        || ReplacePropertyActions.Values.Any(static x => x.IsStatic is false);
 }

@@ -3,7 +3,7 @@ using System.ComponentModel;
 namespace HKW.Mapper;
 
 /// <summary>
-/// 配置当前字段在某个目标映射中的名称、转换器或引用类型策略
+/// 配置当前字段在某个目标映射中的名称, 转换器或引用类型策略
 /// </summary>
 [AttributeUsage(AttributeTargets.Field, AllowMultiple = true)]
 public sealed class MapFieldAttribute : Attribute

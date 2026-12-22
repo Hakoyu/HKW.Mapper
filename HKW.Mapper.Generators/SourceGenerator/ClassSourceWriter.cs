@@ -53,6 +53,12 @@ internal sealed class ClassSourceWriter
             typeInfo.Members.Add(converter);
         foreach (var mapTarget in classInfo.MapTargets)
         {
+            if (mapTarget.ProjectionField is not null)
+                typeInfo.Members.Add(mapTarget.ProjectionField);
+            if (mapTarget.ProjectionProperty is not null)
+                typeInfo.Members.Add(mapTarget.ProjectionProperty);
+            if (mapTarget.ProjectToMethod is not null)
+                typeInfo.Members.Add(mapTarget.ProjectToMethod);
             if (mapTarget.Direction.HasFlag(MapDirections.To))
             {
                 typeInfo.Members.Add(mapTarget.MapToMethod);

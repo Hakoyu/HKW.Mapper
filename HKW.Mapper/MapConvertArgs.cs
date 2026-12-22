@@ -47,3 +47,57 @@ public readonly struct MapConvertArgs
     /// </summary>
     public string TargetPropertyName { get; }
 }
+
+/// <summary>
+/// 强类型转换参数, 避免值类型源或目标对象发生装箱分配
+/// </summary>
+/// <typeparam name="TSource">源对象类型</typeparam>
+/// <typeparam name="TTarget">目标对象类型</typeparam>
+public readonly struct MapConvertArgs<TSource, TTarget>
+{
+    /// <summary>
+    /// 初始化强类型转换参数
+    /// </summary>
+    /// <param name="source">源对象</param>
+    /// <param name="target">目标对象</param>
+    /// <param name="sourcePropertyName">源属性名</param>
+    /// <param name="targetPropertyName">目标属性名</param>
+    public MapConvertArgs(
+        TSource source,
+        TTarget target,
+        string sourcePropertyName,
+        string targetPropertyName
+    )
+    {
+        if (default(TSource) is null && source is null)
+            throw new ArgumentNullException(nameof(source));
+        if (default(TTarget) is null && target is null)
+            throw new ArgumentNullException(nameof(target));
+        Source = source;
+        Target = target;
+        SourcePropertyName = sourcePropertyName
+            ?? throw new ArgumentNullException(nameof(sourcePropertyName));
+        TargetPropertyName = targetPropertyName
+            ?? throw new ArgumentNullException(nameof(targetPropertyName));
+    }
+
+    /// <summary>
+    /// 源对象
+    /// </summary>
+    public TSource Source { get; }
+
+    /// <summary>
+    /// 目标对象
+    /// </summary>
+    public TTarget Target { get; }
+
+    /// <summary>
+    /// 源属性名
+    /// </summary>
+    public string SourcePropertyName { get; }
+
+    /// <summary>
+    /// 目标属性名
+    /// </summary>
+    public string TargetPropertyName { get; }
+}

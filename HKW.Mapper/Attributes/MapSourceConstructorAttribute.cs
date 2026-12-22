@@ -4,8 +4,8 @@ namespace HKW.Mapper;
 /// 指定 <see cref="MapSourceAttribute"/> 创建目标实例时所使用的目标构造函数
 /// </summary>
 /// <remarks>
-/// 特性必须标记在声明对应 <see cref="MapSourceAttribute"/> 的顶级、非泛型
-/// <see langword="static"/> <see langword="partial"/> 类上。
+/// 特性必须标记在声明对应 <see cref="MapSourceAttribute"/> 的顶级, 非泛型
+/// <see langword="static"/> <see langword="partial"/> 类上.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
 public sealed class MapSourceConstructorAttribute : Attribute

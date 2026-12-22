@@ -486,7 +486,7 @@ internal sealed class MemberPathResolver
     }
 
     private bool IsMemberAccessible(ISymbol member) =>
-        member.IsAccessibleFromAssembly(_context.ClassInfo.Compilation);
+        _context.ClassInfo.IsSymbolAccessible(member);
 
     private Location GetPropertyDiagnosticLocation(MapTargetInfo mapTarget, MapMemberInfo property)
     {

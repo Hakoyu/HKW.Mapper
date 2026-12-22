@@ -125,6 +125,11 @@ var dto = user.MapTo((UserDto?)null, 3);
 
 `[MapTarget]` 可用于 class、record class、struct 和 record struct。可变 struct 源的 `MapFrom` 使用 `this ref`，因此接收者必须是可写变量；readonly struct 仅支持 `MapTo`，请求反向映射会产生诊断。反向映射始终修改现有源实例，不会重建不可变 record。
 
+对于目标为 `struct` / `record struct` 的映射：
+
+- `source.MapTo(existingStruct)` 始终执行纯原地写入（仅更新可写成员，不会覆盖未映射字段，也不依赖 `Equals(default)` 判断）。
+- 当目标 `struct` 满足 `required` 约束时，同样会生成可空目标创建式重载 `source.MapTo((TargetStruct?)null)`，在对象初始化器中一次性初始化所有 `init` 与 `required` 成员。
+
 ## Immutable 与 Frozen 集合
 
 集合映射支持 `ImmutableArray<T>`、`ImmutableList<T>`、`ImmutableHashSet<T>`、`ImmutableDictionary<TKey,TValue>`、`FrozenSet<T>` 和 `FrozenDictionary<TKey,TValue>`。目标不可变集合通过工厂 API 创建新实例，不执行 `Clear`/`Add`；元素以及字典键值可以使用已有的嵌套映射。可空来源映射到可空不可变目标时保留 null；可空来源映射到非空不可变目标会报告诊断。
@@ -374,7 +379,12 @@ public sealed class OrderMapperConfig : MapperConfigBase<Order, OrderDto>
 }
 ```
 
-配置类转换器按源成员名和目标成员名查找，源和目标可分别为属性或字段。对于同一成员，它的优先级高于成员特性中配置的转换器。
+配置类转换器按源成员名和目标成员名查找，源和目标可分别为属性或字段。对于同一成员，配置类接管转换器实现与目标成员名，同时保留源成员特性（如 `[MapProperty]`）上声明的 `Direction`、`SourcePath`、`MapToCondition` 和 `MapFromCondition`；仅当特性上同时声明了被覆盖的冗余转换器或目标名时才会报告 `MAP0027` 警告。
+
+### 零分配静态配置与无装箱强类型转换器
+
+- **静态配置成员（零配置实例分配）**：配置类中的 `IgnoreProperties`、`IgnoreFields`、`MapConfigMemberConverter`、`MapConfigCompositeMemberConverter` 以及无状态动作方法均支持声明为 `static`。若某个映射方向未引用任何实例级配置成员，生成代码不会在每次映射时 `new` 配置类实例（甚至允许将配置类构造函数设为 `private`）。
+- **无装箱强类型参数（适合 `struct` 映射）**：当源或目标为 `struct` 时，可实现四泛型参数接口 `IMapConverter<TSource, TTarget, TSourceValue, TTargetValue>` / `IMapCompositeConverter<TSource, TTarget, TSourceValue, TTargetValues>`（或在配置类中使用对应的四泛型 `MapConfigMemberConverter<TSource, TTarget, ...>`），接收 `MapConvertArgs<TSource, TTarget>`，彻底消除 `object` 装箱分配。
 
 ### 复合属性转换器
 
@@ -465,8 +475,38 @@ public sealed class User
 - `None`：默认行为；引用类型不会自动映射，值类型按普通赋值映射，如果属性类型实现了 `ICloneable`，则会调用 `Clone()` 进行复制。
 - `Reference`：允许直接复制引用
 - `ConstructFromSelf`：使用目标类型可用的自身构造函数创建新对象
+- `Nested`：显式使用已声明的 `[MapTarget]` 或 `[MapSource]` 递归映射嵌套单对象成员（目标已有非 null 引用实例时原地更新以保留未映射属性，为 null 或 `init`/值类型时自动创建；未找到兼容嵌套映射时报告 `MAP0060`）
 
-同类型集合元素会采用直接赋值，不会隐式深拷贝；这意味着 `List<MyModel>` 到 `List<MyModel>` 的集合映射会复制元素引用。若需要对象深拷贝，应为元素类型声明独立映射、使用不同元素类型，或提供自定义转换器。
+同类型集合元素会采用直接赋值，不会隐式深拷贝；这意味着 `List<MyModel>` 到 `List<MyModel>` 的集合映射会复制元素引用。若需要对象深拷贝，应为元素类型声明独立映射、使用不同元素类型，或提供自定义转换器。集合元素本身也可以是一维交错数组或嵌套集合（例如 `int[][]`、`List<Item[]>`、`List<List<Item>>`、`Dictionary<string, List<Item>>`），生成器会递归生成对应的多层集合映射并自动预分配已知的 `List`/`Dictionary` 容量。
+
+## 异构枚举映射
+
+当源成员与目标成员（含可空枚举及集合元素）是两个不同的枚举类型时，生成器会在编译期执行**严格同内容校验**：
+
+- 仅当两侧枚举的底层整数类型、`[Flags]` 特性标记、成员数量以及每个成员的**名称和常量值**完全相同时，自动生成强转映射代码。
+- 若枚举定义存在任何差异，编译器会报告 `MAP0059` 错误，要求对齐枚举定义或显式配置转换器。
+
+## IQueryable 表达式树投影
+
+在 `[MapTarget]` 或 `[MapSource]` 上显式设置 `GenerateProjection = true`（需包含 `MapDirections.To` 且目标具备可访问无参构造）时，生成器会额外生成：
+
+- 缓存的静态表达式树属性（如 `MapToProjection`，类型为 `Expression<Func<TSource, TTarget>>`；在 `[MapSource]` 外部容器上为 `{SourceName}MapTo{Suffix}Projection`）
+- `IQueryable<TSource>` 扩展方法 `ProjectTo()`（或 `ProjectTo{TargetName}()`），可直接用于 EF Core / LINQ Provider 查询投影
+
+```csharp
+[MapTarget(typeof(OrderSummaryDto), Direction = MapDirections.To, GenerateProjection = true)]
+public sealed class OrderEntity
+{
+    public int Id { get; set; }
+
+    [MapProperty(typeof(OrderSummaryDto), nameof(OrderSummaryDto.CustomerName), SourcePath = "Customer.Name")]
+    public CustomerEntity Customer { get; set; } = new();
+}
+
+IQueryable<OrderSummaryDto> dtoQuery = dbContext.Orders.ProjectTo();
+```
+
+投影表达式树支持重命名、点分 `SourcePath`、`SourceIsDefault`/`SourceIsNotDefault` 条件、`MapPropertyType.Nested` 嵌套对象初始化展开、同内容异构枚举以及 `List<T>`/数组/`HashSet<T>`/`IEnumerable<T>` 子集合 `.Select(...)` 投影。若映射包含自定义运行时转换器、配置生命周期动作、`ICloneable` 或字典等无法翻译为表达式树的特性，编译期将报告 `MAP0061` 错误。
 
 ## 映射生命周期配置
 
